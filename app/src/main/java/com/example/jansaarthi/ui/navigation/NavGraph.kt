@@ -8,14 +8,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
 import com.example.jansaarthi.App
 import com.example.jansaarthi.ui.components.AppBottomNavigation
 import com.example.jansaarthi.ui.screens.splash.SplashScreen
 import com.example.jansaarthi.ui.screens.onboarding.OnboardingScreen
 import com.example.jansaarthi.ui.screens.home.HomeScreen
+import com.example.jansaarthi.ui.screens.schemes.SchemeDetailsScreen
 import com.example.jansaarthi.ui.screens.schemes.SchemesScreen
 import com.example.jansaarthi.ui.screens.calculator.CalculatorScreen
 import com.example.jansaarthi.ui.screens.partners.PartnersScreen
@@ -56,11 +59,23 @@ object Routes {
     const val REQUIREMENT = "requirement"
     const val RAG_QUERY = "rag_query"
     const val SCHEME_DETAILS = "scheme_details"
+    const val SCHEME_DETAILS_ARG = "schemeId"
+    const val SCHEME_DETAILS_WITH_ARG = "scheme_details/{schemeId}"
     const val RECOMMENDATIONS = "recommendations"
     const val ELIGIBILITY = "eligibility"
     const val PARTNER_DETAILS = "partner_details"
     const val DOCUMENTS = "documents"
     const val ACTION_PLAN = "action_plan"
+
+    fun schemeDetailsRoute(schemeId: String): String {
+        val clean = schemeId.trim()
+        val encoded = try {
+            java.net.URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
+        } catch (_: Exception) {
+            clean
+        }
+        return "$SCHEME_DETAILS/$encoded"
+    }
 }
 
 @Composable
@@ -204,13 +219,40 @@ fun AppNavGraph(
             composable(Routes.RAG_QUERY) {
                 AuthGuard(navController) {
                     RagScreen(
+                        onBack = { navController.popBackStack() },
+                        onNavigateToScheme = { schemeId ->
+                            if (schemeId.isNotBlank()) {
+                                navController.navigate(Routes.schemeDetailsRoute(schemeId))
+                            }
+                        }
+                    )
+                }
+            }
+
+            composable(
+                route = Routes.SCHEME_DETAILS_WITH_ARG,
+                arguments = listOf(
+                    navArgument(Routes.SCHEME_DETAILS_ARG) {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+                val schemeId = backStackEntry.arguments?.getString(Routes.SCHEME_DETAILS_ARG).orEmpty()
+                AuthGuard(navController) {
+                    SchemeDetailsScreen(
+                        schemeId = schemeId,
                         onBack = { navController.popBackStack() }
                     )
                 }
             }
 
             composable(Routes.SCHEME_DETAILS) {
-                AuthGuard(navController) { com.example.jansaarthi.ui.screens.PlaceholderScreen(navController, "Scheme Details") }
+                AuthGuard(navController) {
+                    SchemeDetailsScreen(
+                        schemeId = "",
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
             composable(Routes.RECOMMENDATIONS) {
                 AuthGuard(navController) { com.example.jansaarthi.ui.screens.PlaceholderScreen(navController, "Recommendations", Routes.ELIGIBILITY) }

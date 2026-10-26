@@ -1,7 +1,5 @@
 package com.example.jansaarthi.ui.screens.rag
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,8 +17,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -34,7 +32,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +49,7 @@ import com.example.jansaarthi.ui.theme.isAppInDarkTheme
 @Composable
 fun RagScreen(
     onBack: () -> Unit,
+    onNavigateToScheme: (String) -> Unit = {},
     viewModel: RagViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -477,7 +475,8 @@ fun RagScreen(
                         items(uiState.messages, key = { it.id }) { message ->
                             RagMessageItem(
                                 message = message,
-                                sourcesTitle = "Verified Scheme Sources",
+                                sourcesTitle = "Catalogue Scheme Sources",
+                                onNavigateToScheme = onNavigateToScheme,
                                 isDark = isDark
                             )
                         }
@@ -991,6 +990,7 @@ private fun SearchModeInfoRow(
 fun RagMessageItem(
     message: RagMessage,
     sourcesTitle: String,
+    onNavigateToScheme: (String) -> Unit = {},
     isDark: Boolean = false
 ) {
     val navyColor = if (isDark) Color(0xFFF5F7FA) else Color(0xFF17243A)
@@ -1088,6 +1088,7 @@ fun RagMessageItem(
                     RagSourcesSection(
                         sources = message.sources,
                         title = sourcesTitle,
+                        onNavigateToScheme = onNavigateToScheme,
                         isDark = isDark
                     )
                 }
@@ -1100,6 +1101,7 @@ fun RagMessageItem(
 fun RagSourcesSection(
     sources: List<RagSource>,
     title: String,
+    onNavigateToScheme: (String) -> Unit = {},
     isDark: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -1150,7 +1152,11 @@ fun RagSourcesSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     sources.forEach { source ->
-                        RagSourceCard(source = source, isDark = isDark)
+                        RagSourceCard(
+                            source = source,
+                            onNavigateToScheme = onNavigateToScheme,
+                            isDark = isDark
+                        )
                     }
                 }
             }
@@ -1161,19 +1167,29 @@ fun RagSourcesSection(
 @Composable
 fun RagSourceCard(
     source: RagSource,
+    onNavigateToScheme: (String) -> Unit = {},
     isDark: Boolean = false
 ) {
-    val context = LocalContext.current
-    val hasOfficialUrl = source.sourcePlatform.equals("myScheme.gov.in", ignoreCase = true)
-    val officialUrl = if (hasOfficialUrl) "https://www.myscheme.gov.in/" else null
+    val cleanSchemeId = source.schemeId.trim()
+    val canNavigateToDetails = cleanSchemeId.isNotEmpty()
 
     val cardBg = if (isDark) Color(0xFF1E2D42) else Color(0xFFF8FAFC)
     val cardBorder = if (isDark) Color(0xFF2C3E5A) else Color(0xFFE2E8F0)
     val titleColor = if (isDark) Color(0xFFF1F5F9) else Color(0xFF17243A)
     val descColor = if (isDark) Color(0xFFAAB4C3) else Color(0xFF657080)
+    val ctaColor = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .let { mod ->
+                if (canNavigateToDetails) {
+                    mod.clickable { onNavigateToScheme(cleanSchemeId) }
+                } else {
+                    mod
+                }
+            },
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
         border = BorderStroke(1.dp, cardBorder)
@@ -1192,13 +1208,13 @@ fun RagSourceCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                if (source.schemeId.isNotBlank()) {
+                if (cleanSchemeId.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = if (isDark) Color(0xFF2A3D5C) else Color(0xFFEFF6FF)
                     ) {
                         Text(
-                            text = source.schemeId,
+                            text = cleanSchemeId,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
@@ -1227,29 +1243,40 @@ fun RagSourceCard(
                 )
             }
 
-            if (officialUrl != null) {
+            if (source.sourcePlatform.isNotBlank() || canNavigateToDetails) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier
-                        .clickable {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(officialUrl))
-                            context.startActivity(intent)
-                        },
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Source: ${source.sourcePlatform}",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Open Source",
-                        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB),
-                        modifier = Modifier.size(12.dp)
-                    )
+                    if (source.sourcePlatform.isNotBlank()) {
+                        Text(
+                            text = "Catalogue: ${source.sourcePlatform}",
+                            fontSize = 10.sp,
+                            color = descColor
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    if (canNavigateToDetails) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "View Scheme Details",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ctaColor
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open Scheme Details",
+                                tint = ctaColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
