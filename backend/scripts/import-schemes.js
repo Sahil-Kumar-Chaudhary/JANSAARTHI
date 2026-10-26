@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 /**
- * JANSAARTHI AI — Scheme Database Ingestion & Synchronization CLI
- * Milestone 1: Central Government Scheme Database (SIH26092)
+ * JANSAARTHI AI — Scheme Database Ingestion & Accuracy Synchronization CLI
+ * Milestone 1.1: Scheme Data Quality and Accuracy Refinement (SIH26092)
  *
- * Imports the 100 verified government schemes from RAG metadata into MongoDB.
+ * Imports and refines the 100 government schemes from RAG metadata into MongoDB.
  *
- * Features:
- * - Dry-run mode by default.
- * - Requires explicit `--apply` flag to commit changes.
- * - Idempotent upserts keyed on unique `schemeId`.
- * - Validates schema, fields, and detects duplicates.
- * - Verifies database target name matches `MONGODB_DB_NAME` (prevents writing to 'test').
- * - Sanitizes all connection logs to prevent credential leakage.
- * - Preserves existing user documents and collections.
+ * Principles:
+ * - Dry-run mode by default (no writes without explicit `--apply`).
+ * - Unknown jurisdiction, missing state applicability, and unverified lifecycle status
+ *   remain `unknown` or `[]` rather than assuming Central / All India / Active.
+ * - Target group (`targetGroupOrPurpose`) is strictly separated from `eligibilityCriteria`.
+ * - Catalogue platform (`sourcePlatform` / `catalogueSource`) is distinguished from official
+ *   primary government sources (`sourceName`, `sourceUrl`, `officialApplicationUrl`).
+ * - Generic portal homepages (e.g., https://www.myscheme.gov.in) are never stored as `sourceUrl`.
+ * - Preserves already-verified existing records without resetting or dropping the database.
+ * - Preserves existing `users` collection and sanitizes connection logs.
  */
 
 const fs = require('fs');
@@ -21,6 +23,21 @@ const mongoose = require('mongoose');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const Scheme = require('../src/models/Scheme');
+
+const UNION_TERRITORIES = new Set([
+    'delhi',
+    'nct of delhi',
+    'puducherry',
+    'chandigarh',
+    'jammu and kashmir',
+    'ladakh',
+    'lakshadweep',
+    'andaman and nicobar islands',
+    'dadra and nagar haveli and daman and diu'
+]);
+
+const VALID_SCHEME_STATUSES = new Set(['Active', 'Discontinued', 'Proposed', 'unknown']);
+const VALID_APPLICATION_STATUSES = new Set(['Open', 'Closed', 'Upcoming', 'unknown']);
 
 /**
  * Sanitizes MongoDB connection URIs by redacting passwords and user credentials.
@@ -68,36 +85,101 @@ function parseDocumentText(docText) {
 }
 
 /**
- * Derives government level and applicable states from ministry / department name.
+ * Derives government jurisdiction from explicit source authority strings.
+ * Rules:
+ * - Missing / ambiguous authority -> `governmentLevel: 'unknown'`, `applicableStates: []`.
+ * - "Ministry of ..." or "Government of India" -> `governmentLevel: 'Central'`, `applicableStates: []`
+ *   (because state coverage is not specified unless explicitly provided in source).
+ * - "Government of <State/UT>" -> `'State'` or `'Union Territory'` with `applicableStates: [<State/UT>]`.
  */
-function deriveGovernmentContext(ministryOrDept) {
-    if (!ministryOrDept || typeof ministryOrDept !== 'string') {
+function deriveGovernmentContext(ministryOrDept, explicitStates = null) {
+    const cleanStates = Array.isArray(explicitStates)
+        ? explicitStates.map(s => String(s).trim()).filter(Boolean)
+        : (typeof explicitStates === 'string' && explicitStates.trim()
+            ? explicitStates.split(',').map(s => s.trim()).filter(Boolean)
+            : []);
+
+    if (!ministryOrDept || typeof ministryOrDept !== 'string' || !ministryOrDept.trim()) {
         return {
-            governmentLevel: 'Central',
-            applicableStates: ['All India'],
-            ministry: null
+            governmentLevel: 'unknown',
+            applicableStates: cleanStates,
+            ministry: null,
+            department: null,
+            geographicalCriteria: cleanStates.length > 0 ? cleanStates.join(', ') : null
         };
     }
 
     const trimmed = ministryOrDept.trim();
-    if (trimmed.startsWith('Government of ')) {
-        const stateName = trimmed.replace('Government of ', '').trim();
+
+    if (/^Government of India$/i.test(trimmed)) {
         return {
-            governmentLevel: 'State',
-            applicableStates: [stateName],
-            ministry: trimmed
+            governmentLevel: 'Central',
+            applicableStates: cleanStates,
+            ministry: trimmed,
+            department: null,
+            geographicalCriteria: cleanStates.length > 0 ? cleanStates.join(', ') : null
         };
     }
 
+    if (/^(Government of|Administration of|UT of)\s+/i.test(trimmed)) {
+        const regionName = trimmed.replace(/^(Government of|Administration of|UT of)\s+/i, '').trim();
+        if (!regionName) {
+            return {
+                governmentLevel: 'unknown',
+                applicableStates: cleanStates,
+                ministry: null,
+                department: trimmed,
+                geographicalCriteria: null
+            };
+        }
+        const isUT = UNION_TERRITORIES.has(regionName.toLowerCase());
+        const states = cleanStates.length > 0 ? cleanStates : [regionName];
+        return {
+            governmentLevel: isUT ? 'Union Territory' : 'State',
+            applicableStates: states,
+            ministry: trimmed,
+            department: null,
+            geographicalCriteria: regionName
+        };
+    }
+
+    if (/^Ministry of\s+/i.test(trimmed) || /^Union Ministry\b/i.test(trimmed)) {
+        return {
+            governmentLevel: 'Central',
+            applicableStates: cleanStates,
+            ministry: trimmed,
+            department: null,
+            geographicalCriteria: cleanStates.length > 0 ? cleanStates.join(', ') : null
+        };
+    }
+
+    // Ambiguous authority string without Central/State prefix remains unknown
     return {
-        governmentLevel: 'Central',
-        applicableStates: ['All India'],
-        ministry: trimmed
+        governmentLevel: 'unknown',
+        applicableStates: cleanStates,
+        ministry: null,
+        department: trimmed,
+        geographicalCriteria: cleanStates.length > 0 ? cleanStates.join(', ') : null
     };
 }
 
 /**
- * Transforms a raw scheme metadata record into the MongoDB Scheme document format.
+ * Parses actual eligibility rules only if explicitly supplied in source metadata.
+ * Rejects synthetic "Target: ..." placeholders.
+ */
+function parseExplicitEligibility(rawValue) {
+    if (!rawValue) return [];
+    const items = Array.isArray(rawValue)
+        ? rawValue
+        : String(rawValue).split(/[;\n]+/);
+
+    return items
+        .map(v => (typeof v === 'string' ? v.trim() : ''))
+        .filter(v => v.length > 0 && !/^Target:\s*/i.test(v));
+}
+
+/**
+ * Transforms a raw scheme metadata record into the Milestone 1.1 MongoDB Scheme document format.
  */
 function mapRawRecordToScheme(rawRecord) {
     const parsedDoc = parseDocumentText(rawRecord.document);
@@ -105,38 +187,69 @@ function mapRawRecordToScheme(rawRecord) {
     const schemeId = (rawRecord.scheme_id || parsedDoc.scheme_id || '').trim().toUpperCase();
     const schemeName = (rawRecord.scheme_name || parsedDoc.scheme_name || '').trim();
     const category = (rawRecord.category || parsedDoc.category || '').trim();
-    const sourcePlatform = (rawRecord.source_platform || parsedDoc.source_platform || 'myScheme.gov.in').trim();
-    const ministryOrDept = parsedDoc.ministry_or_department || null;
-    const targetGroupOrPurpose = parsedDoc.target_group_or_purpose || null;
-    const schemeLaunchDate = parsedDoc.scheme_launch_date || null;
-    const dataStatus = parsedDoc.data_status || null;
+
+    const rawSourcePlatform = (rawRecord.source_platform || parsedDoc.source_platform || '').trim() || null;
+    const ministryOrDept = (rawRecord.ministry_or_department || parsedDoc.ministry_or_department || '').trim() || null;
+    const targetGroupOrPurpose = (rawRecord.target_group_or_purpose || parsedDoc.target_group_or_purpose || '').trim() || null;
+    const schemeLaunchDate = (rawRecord.scheme_launch_date || parsedDoc.scheme_launch_date || '').trim() || null;
+    const dataStatus = (rawRecord.data_status || parsedDoc.data_status || '').trim() || null;
     const embeddingId = rawRecord.embedding_id || (schemeId ? `scheme-${schemeId}` : null);
 
-    const govContext = deriveGovernmentContext(ministryOrDept);
+    const explicitStates = rawRecord.applicable_states || parsedDoc.applicable_states || null;
+    const govContext = deriveGovernmentContext(ministryOrDept, explicitStates);
 
-    return {
+    const rawLifecycleStatus = (rawRecord.scheme_status || parsedDoc.scheme_status || '').trim();
+    const schemeStatus = VALID_SCHEME_STATUSES.has(rawLifecycleStatus) ? rawLifecycleStatus : 'unknown';
+
+    const rawAppStatus = (rawRecord.application_status || parsedDoc.application_status || '').trim();
+    const applicationStatus = VALID_APPLICATION_STATUSES.has(rawAppStatus) ? rawAppStatus : 'unknown';
+
+    const explicitEligibility = parseExplicitEligibility(rawRecord.eligibility_criteria || parsedDoc.eligibility_criteria);
+    const eligibilityVerificationStatus = (rawRecord.eligibility_verification_status === 'Verified' && explicitEligibility.length > 0)
+        ? 'Verified'
+        : 'Unverified';
+
+    const verificationStatus = (rawRecord.verification_status === 'Verified' || rawRecord.verification_status === 'Pending Review')
+        ? rawRecord.verification_status
+        : 'Unverified';
+
+    // Source traceability: keep official primary source separate from catalogue platform
+    const rawSourceName = (rawRecord.source_name || parsedDoc.source_name || '').trim() || null;
+    const sourceName = (rawSourceName && rawSourceName.toLowerCase() !== (rawSourcePlatform || '').toLowerCase())
+        ? rawSourceName
+        : null;
+
+    const sourceUrl = Scheme.sanitizeSpecificUrl(rawRecord.source_url || parsedDoc.source_url || null);
+    const officialApplicationUrl = Scheme.sanitizeSpecificUrl(rawRecord.official_application_url || parsedDoc.official_application_url || null);
+    const officialGuidelinesUrl = Scheme.sanitizeSpecificUrl(rawRecord.official_guidelines_url || parsedDoc.official_guidelines_url || null);
+
+    const shortDescription = (rawRecord.short_description || parsedDoc.short_description || '').trim() || null;
+    const fullDescription = (rawRecord.full_description || parsedDoc.full_description || '').trim() || null;
+
+    const record = {
         schemeId,
         schemeName,
-        shortDescription: targetGroupOrPurpose,
-        fullDescription: targetGroupOrPurpose ? `Government welfare and assistance initiative: ${targetGroupOrPurpose}.` : null,
+        shortDescription,
+        fullDescription,
         category,
-        subcategory: null,
+        subcategory: (rawRecord.subcategory || parsedDoc.subcategory || '').trim() || null,
 
         // Government Context
         governmentLevel: govContext.governmentLevel,
         ministry: govContext.ministry,
-        department: null,
+        department: govContext.department,
         applicableStates: govContext.applicableStates,
-        implementingAgency: null,
+        implementingAgency: (rawRecord.implementing_agency || parsedDoc.implementing_agency || '').trim() || null,
 
-        // Beneficiary Context
+        // Beneficiary & Target Group (Strictly separated from eligibilityCriteria)
+        targetGroupOrPurpose,
         targetBeneficiaries: targetGroupOrPurpose ? [targetGroupOrPurpose] : [],
         targetGroups: targetGroupOrPurpose ? [targetGroupOrPurpose] : [],
         occupation: [],
         ageCriteria: { minAge: null, maxAge: null, description: null },
         incomeCriteria: { maxIncome: null, currency: 'INR', description: null },
         socialCategoryCriteria: [],
-        geographicalCriteria: govContext.governmentLevel === 'State' ? govContext.applicableStates[0] : 'All India',
+        geographicalCriteria: govContext.geographicalCriteria,
 
         // Benefits (Preserve null where raw data is absent)
         benefitType: null,
@@ -147,27 +260,173 @@ function mapRawRecordToScheme(rawRecord) {
         interestDetails: null,
         otherBenefits: [],
 
-        // Application Details
+        // Application & Official Eligibility Information
         requiredDocuments: [],
-        eligibilityCriteria: targetGroupOrPurpose ? [`Target: ${targetGroupOrPurpose}`] : [],
+        eligibilityCriteria: explicitEligibility,
+        eligibilityVerificationStatus,
         applicationProcess: null,
-        officialApplicationUrl: null,
-        officialGuidelinesUrl: null,
+        officialApplicationUrl,
+        officialGuidelinesUrl,
 
-        // Lifecycle & Verification Status
-        schemeStatus: 'Active',
-        applicationStatus: 'unknown',
-        verificationStatus: 'Unverified',
-        sourceName: sourcePlatform,
-        sourceUrl: 'https://www.myscheme.gov.in',
-        lastUpdatedAt: new Date(),
-        lastVerifiedAt: null,
+        // Lifecycle, Verification & Source Traceability
+        schemeStatus,
+        applicationStatus,
+        verificationStatus,
+        sourcePlatform: rawSourcePlatform,
+        catalogueSource: rawSourcePlatform,
+        sourceName,
+        sourceUrl,
+        lastUpdatedAt: parsedDoc.last_updated_at ? new Date(parsedDoc.last_updated_at) : null,
+        lastVerifiedAt: verificationStatus === 'Verified' && parsedDoc.last_verified_at
+            ? new Date(parsedDoc.last_verified_at)
+            : null,
 
         // Provenance & RAG Compatibility
         schemeLaunchDate,
         dataStatus,
         embeddingId
     };
+
+    record.dataCompleteness = Scheme.computeDataCompleteness(record);
+    return record;
+}
+
+/**
+ * Safely merges newly mapped catalog data with an existing MongoDB document.
+ * Preserves ALL manually curated verified data (both record-level and eligibility-level)
+ * while correcting unverified Milestone 1 inaccurate assumptions.
+ */
+function mergeWithExistingScheme(mappedRecord, existingDoc) {
+    if (!existingDoc) {
+        return { ...mappedRecord, dataCompleteness: Scheme.computeDataCompleteness(mappedRecord) };
+    }
+
+    const merged = { ...mappedRecord };
+
+    // Preserve ALL curated record-level fields when the existing scheme is Verified
+    if (existingDoc.verificationStatus === 'Verified') {
+        merged.schemeName = existingDoc.schemeName || merged.schemeName;
+        merged.shortDescription = existingDoc.shortDescription ?? merged.shortDescription;
+        merged.fullDescription = existingDoc.fullDescription ?? merged.fullDescription;
+        merged.category = existingDoc.category || merged.category;
+        merged.subcategory = existingDoc.subcategory ?? merged.subcategory;
+
+        merged.governmentLevel = existingDoc.governmentLevel || merged.governmentLevel;
+        merged.ministry = existingDoc.ministry ?? merged.ministry;
+        merged.department = existingDoc.department ?? merged.department;
+        merged.applicableStates = Array.isArray(existingDoc.applicableStates)
+            ? existingDoc.applicableStates
+            : merged.applicableStates;
+        merged.implementingAgency = existingDoc.implementingAgency ?? merged.implementingAgency;
+        merged.geographicalCriteria = existingDoc.geographicalCriteria ?? merged.geographicalCriteria;
+
+        merged.targetGroupOrPurpose = existingDoc.targetGroupOrPurpose ?? merged.targetGroupOrPurpose;
+        merged.targetBeneficiaries = (Array.isArray(existingDoc.targetBeneficiaries) && existingDoc.targetBeneficiaries.length > 0)
+            ? existingDoc.targetBeneficiaries
+            : merged.targetBeneficiaries;
+        merged.targetGroups = (Array.isArray(existingDoc.targetGroups) && existingDoc.targetGroups.length > 0)
+            ? existingDoc.targetGroups
+            : merged.targetGroups;
+        merged.occupation = Array.isArray(existingDoc.occupation) ? existingDoc.occupation : merged.occupation;
+        merged.ageCriteria = existingDoc.ageCriteria || merged.ageCriteria;
+        merged.incomeCriteria = existingDoc.incomeCriteria || merged.incomeCriteria;
+        merged.socialCategoryCriteria = Array.isArray(existingDoc.socialCategoryCriteria)
+            ? existingDoc.socialCategoryCriteria
+            : merged.socialCategoryCriteria;
+
+        merged.benefitType = existingDoc.benefitType ?? merged.benefitType;
+        merged.minimumBenefit = existingDoc.minimumBenefit ?? merged.minimumBenefit;
+        merged.maximumBenefit = existingDoc.maximumBenefit ?? merged.maximumBenefit;
+        merged.subsidyDetails = existingDoc.subsidyDetails ?? merged.subsidyDetails;
+        merged.loanDetails = existingDoc.loanDetails ?? merged.loanDetails;
+        merged.interestDetails = existingDoc.interestDetails ?? merged.interestDetails;
+        merged.otherBenefits = Array.isArray(existingDoc.otherBenefits) ? existingDoc.otherBenefits : merged.otherBenefits;
+
+        merged.requiredDocuments = Array.isArray(existingDoc.requiredDocuments) ? existingDoc.requiredDocuments : merged.requiredDocuments;
+        merged.applicationProcess = existingDoc.applicationProcess ?? merged.applicationProcess;
+        merged.officialApplicationUrl = Scheme.sanitizeSpecificUrl(existingDoc.officialApplicationUrl) || merged.officialApplicationUrl;
+        merged.officialGuidelinesUrl = Scheme.sanitizeSpecificUrl(existingDoc.officialGuidelinesUrl) || merged.officialGuidelinesUrl;
+
+        merged.schemeStatus = existingDoc.schemeStatus || merged.schemeStatus;
+        merged.applicationStatus = existingDoc.applicationStatus || merged.applicationStatus;
+        merged.verificationStatus = 'Verified';
+        merged.sourcePlatform = existingDoc.sourcePlatform || merged.sourcePlatform;
+        merged.catalogueSource = existingDoc.catalogueSource || merged.catalogueSource;
+        merged.sourceName = existingDoc.sourceName ?? merged.sourceName;
+        merged.sourceUrl = Scheme.sanitizeSpecificUrl(existingDoc.sourceUrl) || merged.sourceUrl;
+        merged.lastUpdatedAt = existingDoc.lastUpdatedAt ?? merged.lastUpdatedAt;
+        merged.lastVerifiedAt = existingDoc.lastVerifiedAt ?? merged.lastVerifiedAt;
+        merged.schemeLaunchDate = existingDoc.schemeLaunchDate ?? merged.schemeLaunchDate;
+        merged.dataStatus = existingDoc.dataStatus ?? merged.dataStatus;
+    } else if (existingDoc.verificationStatus === 'Pending Review') {
+        merged.verificationStatus = 'Pending Review';
+        merged.sourceName = existingDoc.sourceName ?? merged.sourceName;
+        merged.sourceUrl = Scheme.sanitizeSpecificUrl(existingDoc.sourceUrl) || merged.sourceUrl;
+        merged.officialApplicationUrl = Scheme.sanitizeSpecificUrl(existingDoc.officialApplicationUrl) || merged.officialApplicationUrl;
+        merged.officialGuidelinesUrl = Scheme.sanitizeSpecificUrl(existingDoc.officialGuidelinesUrl) || merged.officialGuidelinesUrl;
+    }
+
+    // Preserve verified eligibility rules separately even if overall record is Pending Review
+    if (existingDoc.eligibilityVerificationStatus === 'Verified') {
+        const cleanExistingElig = parseExplicitEligibility(existingDoc.eligibilityCriteria);
+        if (cleanExistingElig.length > 0) {
+            merged.eligibilityCriteria = cleanExistingElig;
+            merged.eligibilityVerificationStatus = 'Verified';
+            merged.ageCriteria = existingDoc.ageCriteria || merged.ageCriteria;
+            merged.incomeCriteria = existingDoc.incomeCriteria || merged.incomeCriteria;
+            merged.socialCategoryCriteria = Array.isArray(existingDoc.socialCategoryCriteria)
+                ? existingDoc.socialCategoryCriteria
+                : merged.socialCategoryCriteria;
+            merged.occupation = Array.isArray(existingDoc.occupation)
+                ? existingDoc.occupation
+                : merged.occupation;
+        }
+    }
+
+    // Always sanitize URLs and recompute completeness flags honestly
+    merged.sourceUrl = Scheme.sanitizeSpecificUrl(merged.sourceUrl);
+    merged.officialApplicationUrl = Scheme.sanitizeSpecificUrl(merged.officialApplicationUrl);
+    merged.officialGuidelinesUrl = Scheme.sanitizeSpecificUrl(merged.officialGuidelinesUrl);
+    merged.dataCompleteness = Scheme.computeDataCompleteness(merged);
+
+    return merged;
+}
+
+/**
+ * Determines whether an existing DB record contains Milestone 1 data-quality inaccuracies
+ * requiring Milestone 1.1 correction.
+ */
+function detectRecordCorrectionNeeds(existingDoc) {
+    if (!existingDoc) return ['new_record'];
+    const reasons = [];
+
+    if (existingDoc.verificationStatus !== 'Verified' && existingDoc.schemeStatus === 'Active') {
+        reasons.push('assumed_active_without_verification');
+    }
+    if (Array.isArray(existingDoc.eligibilityCriteria) &&
+        existingDoc.eligibilityCriteria.some(c => typeof c === 'string' && c.startsWith('Target:'))) {
+        reasons.push('target_group_in_eligibility_criteria');
+    }
+    if (!existingDoc.targetGroupOrPurpose && Array.isArray(existingDoc.targetGroups) && existingDoc.targetGroups.length > 0) {
+        reasons.push('missing_targetGroupOrPurpose_field');
+    }
+    if (Scheme.isGenericPortalHomepage(existingDoc.sourceUrl)) {
+        reasons.push('homepage_used_as_sourceUrl');
+    }
+    if (existingDoc.governmentLevel === 'Central' &&
+        existingDoc.verificationStatus !== 'Verified' &&
+        Array.isArray(existingDoc.applicableStates) &&
+        existingDoc.applicableStates.includes('All India')) {
+        reasons.push('unverified_all_india_state_assumption');
+    }
+    if (!existingDoc.sourcePlatform || !existingDoc.catalogueSource) {
+        reasons.push('missing_sourcePlatform_or_catalogueSource');
+    }
+    if (!existingDoc.dataCompleteness || typeof existingDoc.dataCompleteness.hasVerifiedEligibility !== 'boolean') {
+        reasons.push('missing_dataCompleteness_flags');
+    }
+
+    return reasons;
 }
 
 /**
@@ -199,8 +458,8 @@ async function runImport(options = {}) {
     };
 
     log('================================================================');
-    log('JANSAARTHI AI — Scheme Database Ingestion Pipeline');
-    log(`Mode: ${isApply ? 'APPLY (Writing to MongoDB)' : 'DRY-RUN (Inspection & Validation Only)'}`);
+    log('JANSAARTHI AI — Scheme Data Quality & Accuracy Sync (Milestone 1.1)');
+    log(`Mode: ${isApply ? 'APPLY (Updating MongoDB)' : 'DRY-RUN (Inspection & Validation Only)'}`);
     log('================================================================');
 
     // 1. Locate and read metadata file
@@ -222,7 +481,6 @@ async function runImport(options = {}) {
     const duplicateNames = [];
     const validSchemes = [];
     const validationFailures = [];
-    const incompleteSchemes = []; // Schemes missing detailed criteria
 
     for (let i = 0; i < rawRecords.length; i++) {
         const raw = rawRecords[i];
@@ -234,7 +492,6 @@ async function runImport(options = {}) {
             continue;
         }
 
-        // Duplicate checks
         if (seenSchemeIds.has(mapped.schemeId)) {
             duplicateIds.push(mapped.schemeId);
         } else {
@@ -247,27 +504,8 @@ async function runImport(options = {}) {
             seenSchemeNames.add(mapped.schemeName.toLowerCase());
         }
 
-        // Completeness tracking: check if detailed benefit or document info is present
-        if (!mapped.benefitType || mapped.requiredDocuments.length === 0 || mapped.eligibilityCriteria.length <= 1) {
-            incompleteSchemes.push(mapped.schemeId);
-        }
-
         validSchemes.push(mapped);
     }
-
-    log(`\n--- Ingestion Analysis ---`);
-    log(`Total records processed:     ${rawRecords.length}`);
-    log(`Valid records:                ${validSchemes.length}`);
-    log(`Validation failures:          ${validationFailures.length}`);
-    log(`Duplicate scheme IDs:         ${duplicateIds.length} ${duplicateIds.length > 0 ? JSON.stringify(duplicateIds) : ''}`);
-    log(`Duplicate scheme names:       ${duplicateNames.length} ${duplicateNames.length > 0 ? JSON.stringify(duplicateNames) : ''}`);
-    log(`Incomplete criteria records:  ${incompleteSchemes.length} (contain catalog metadata but pending detailed eligibility rules)`);
-
-    // Government breakdown
-    const centralCount = validSchemes.filter(s => s.governmentLevel === 'Central').length;
-    const stateCount = validSchemes.filter(s => s.governmentLevel === 'State').length;
-    log(`Central schemes:              ${centralCount}`);
-    log(`State schemes:                ${stateCount}`);
 
     if (validationFailures.length > 0) {
         console.error('\n[Validation Errors]:', JSON.stringify(validationFailures, null, 2));
@@ -278,21 +516,40 @@ async function runImport(options = {}) {
         throw new Error(`Duplicate scheme IDs encountered: ${duplicateIds.join(', ')}`);
     }
 
-    // If dry run, finish safely here
+    const centralCount = validSchemes.filter(s => s.governmentLevel === 'Central').length;
+    const stateCount = validSchemes.filter(s => s.governmentLevel === 'State').length;
+    const utCount = validSchemes.filter(s => s.governmentLevel === 'Union Territory').length;
+    const unknownGovCount = validSchemes.filter(s => s.governmentLevel === 'unknown').length;
+    const completeEligibilityCount = validSchemes.filter(s => s.dataCompleteness.hasVerifiedEligibility).length;
+    const traceableSourceCount = validSchemes.filter(s => s.dataCompleteness.hasTraceableOfficialSource).length;
+
+    log(`\n--- Source Data Accuracy Audit ---`);
+    log(`Total records in source:          ${rawRecords.length}`);
+    log(`Valid records mapped:             ${validSchemes.length}`);
+    log(`Duplicate IDs / Names:            ${duplicateIds.length} / ${duplicateNames.length}`);
+    log(`Jurisdiction breakdown:           Central=${centralCount}, State=${stateCount}, UT=${utCount}, unknown=${unknownGovCount}`);
+    log(`Records w/ verified eligibility:  ${completeEligibilityCount}`);
+    log(`Records w/ official source URL:   ${traceableSourceCount}`);
+
     if (!isApply) {
         log('\n[Dry-Run Notice] Dry-run complete. No database modifications were made.');
-        log('To commit these 100 schemes to MongoDB, re-run with: node scripts/import-schemes.js --apply\n');
+        log('To update MongoDB records safely, re-run with: node scripts/import-schemes.js --apply\n');
         return {
             totalFound: rawRecords.length,
             validCount: validSchemes.length,
-            incompleteCount: incompleteSchemes.length,
+            incompleteCount: validSchemes.length - completeEligibilityCount,
+            recordsWithCompleteEligibility: completeEligibilityCount,
+            recordsWithTraceableOfficialSource: traceableSourceCount,
             duplicateIds,
             duplicateNames,
+            centralCount,
+            stateCount,
+            unknownGovCount,
             applied: false
         };
     }
 
-    // 3. Connect to MongoDB and apply updates
+    // 3. Connect to MongoDB and audit existing records before updating
     const mongoUri = process.env.MONGODB_URI;
     const targetDbName = process.env.MONGODB_DB_NAME || 'jansaarthi';
 
@@ -300,7 +557,6 @@ async function runImport(options = {}) {
         throw new Error('MONGODB_URI is not defined in backend/.env. Cannot proceed with --apply.');
     }
 
-    // Safety guard against accidentally targeting a 'test' database in production mode
     log(`[Database] Connecting to: ${sanitizeUri(mongoUri)}`);
     log(`[Database] Verifying target database name: '${targetDbName}'...`);
 
@@ -314,40 +570,64 @@ async function runImport(options = {}) {
         throw new Error(`Active database name '${activeDbName}' does not match expected target '${targetDbName}'. Aborting write.`);
     }
 
-    log(`[Database] Connected to target database: '${activeDbName}'. Preserving existing users collection.`);
-
-    // Check users collection is safe
     const userCount = await mongoose.connection.db.collection('users').countDocuments();
-    log(`[Database Safety] Confirmed ${userCount} existing records in 'users' collection will remain untouched.`);
+    log(`[Database Safety] Connected to '${activeDbName}'. Confirmed ${userCount} records in 'users' remain untouched.`);
 
-    // 4. Idempotent bulk upsert operations
-    let inserted = 0;
-    let updated = 0;
+    // Inspect existing DB records for Milestone 1 corrections and preserve curated data
+    const existingDocs = await Scheme.find().lean();
+    const existingById = new Map(existingDocs.map(d => [d.schemeId, d]));
 
-    const bulkOps = validSchemes.map(scheme => ({
-        updateOne: {
-            filter: { schemeId: scheme.schemeId },
-            update: {
-                $set: scheme,
-                $setOnInsert: { createdAt: new Date() }
-            },
-            upsert: true
+    let recordsNeedingCorrection = 0;
+    const correctionReasonCounts = {};
+    const bulkOps = [];
+
+    for (const mapped of validSchemes) {
+        const existingDoc = existingById.get(mapped.schemeId);
+        const reasons = detectRecordCorrectionNeeds(existingDoc);
+        if (reasons.length > 0 && !reasons.includes('new_record')) {
+            recordsNeedingCorrection++;
+            for (const r of reasons) {
+                correctionReasonCounts[r] = (correctionReasonCounts[r] || 0) + 1;
+            }
         }
-    }));
 
-    log(`[Database] Executing bulk upsert of ${bulkOps.length} schemes...`);
+        const finalRecord = mergeWithExistingScheme(mapped, existingDoc);
+
+        bulkOps.push({
+            updateOne: {
+                filter: { schemeId: finalRecord.schemeId },
+                update: {
+                    $set: finalRecord,
+                    $setOnInsert: { createdAt: new Date() }
+                },
+                upsert: true
+            }
+        });
+    }
+
+    log(`\n[Existing DB Audit] Inspected ${existingDocs.length} existing records; ${recordsNeedingCorrection} needed data-quality corrections.`);
+    if (recordsNeedingCorrection > 0) {
+        log('[Correction Reasons Breakdown]:', correctionReasonCounts);
+    }
+
+    log(`[Database] Executing idempotent bulk update for ${bulkOps.length} schemes...`);
     const bulkResult = await Scheme.bulkWrite(bulkOps, { ordered: false });
 
-    inserted = bulkResult.upsertedCount || 0;
-    updated = bulkResult.modifiedCount || 0;
+    const inserted = bulkResult.upsertedCount || 0;
+    const updated = bulkResult.modifiedCount || 0;
     const matched = bulkResult.matchedCount || 0;
 
     const totalSchemesInDb = await Scheme.countDocuments();
-    log(`\n[SUCCESS] Scheme Database Synchronization Complete!`);
-    log(`  Inserted (New):     ${inserted}`);
-    log(`  Updated (Existing): ${updated}`);
-    log(`  Matched Unchanged:  ${matched - updated}`);
-    log(`  Total in Collection: ${totalSchemesInDb}`);
+    const verifiedEligInDb = await Scheme.countDocuments({ 'dataCompleteness.hasVerifiedEligibility': true });
+    const traceableSourceInDb = await Scheme.countDocuments({ 'dataCompleteness.hasTraceableOfficialSource': true });
+
+    log(`\n[SUCCESS] Milestone 1.1 Scheme Data Accuracy Synchronization Complete!`);
+    log(`  Inserted (New):                ${inserted}`);
+    log(`  Updated (Existing):            ${updated}`);
+    log(`  Matched Unchanged:             ${matched - updated}`);
+    log(`  Total in 'schemes' collection: ${totalSchemesInDb}`);
+    log(`  Complete Eligibility in DB:    ${verifiedEligInDb}`);
+    log(`  Traceable Official Source:     ${traceableSourceInDb}`);
 
     await mongoose.disconnect();
     log('[Database] Disconnected cleanly.\n');
@@ -355,7 +635,11 @@ async function runImport(options = {}) {
     return {
         totalFound: rawRecords.length,
         validCount: validSchemes.length,
-        incompleteCount: incompleteSchemes.length,
+        inspectedInDb: existingDocs.length,
+        recordsNeedingCorrection,
+        correctionReasonCounts,
+        recordsWithCompleteEligibility: verifiedEligInDb,
+        recordsWithTraceableOfficialSource: traceableSourceInDb,
         duplicateIds,
         duplicateNames,
         applied: true,
@@ -365,7 +649,6 @@ async function runImport(options = {}) {
     };
 }
 
-// Allow execution both via CLI and programmatically in tests
 if (require.main === module) {
     runImport()
         .then(() => process.exit(0))
@@ -378,6 +661,9 @@ if (require.main === module) {
 module.exports = {
     runImport,
     mapRawRecordToScheme,
+    mergeWithExistingScheme,
+    detectRecordCorrectionNeeds,
     validateScheme,
-    deriveGovernmentContext
+    deriveGovernmentContext,
+    parseExplicitEligibility
 };
