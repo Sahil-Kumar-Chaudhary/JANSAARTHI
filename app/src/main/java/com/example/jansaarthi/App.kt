@@ -13,6 +13,9 @@ class App : Application() {
     lateinit var ragRepository: com.example.jansaarthi.data.repository.RagRepository
         private set
 
+    lateinit var schemeRepository: com.example.jansaarthi.data.repository.SchemeRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -27,6 +30,7 @@ class App : Application() {
         val tokenManager = com.example.jansaarthi.data.local.TokenManager(this)
         authRepository = com.example.jansaarthi.data.repository.AuthRepository(tokenManager)
         ragRepository = com.example.jansaarthi.data.repository.RagRepository()
+        schemeRepository = com.example.jansaarthi.data.repository.SchemeRepository()
     }
 
     companion object {

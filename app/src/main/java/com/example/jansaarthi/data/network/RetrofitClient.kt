@@ -197,4 +197,7 @@ object RetrofitClient {
 
     val ragApi: RagApi
         get() = retrofit.create(RagApi::class.java)
+
+    val schemeApi: SchemeApi
+        get() = retrofit.create(SchemeApi::class.java)
 }
