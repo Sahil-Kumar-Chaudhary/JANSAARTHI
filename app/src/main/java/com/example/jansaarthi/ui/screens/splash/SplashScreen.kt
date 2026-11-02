@@ -46,7 +46,10 @@ fun SplashScreen(
 
     val logoScale by animateFloatAsState(
         targetValue = if (startAnimation) 1f else 0.90f,
-        animationSpec = tween(500, easing = EaseOutBack),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "LogoScale"
     )
 
