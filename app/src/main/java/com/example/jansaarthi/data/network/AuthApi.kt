@@ -53,7 +53,4 @@ interface AuthApi {
 
     @DELETE("/api/profile/photo")
     suspend fun deletePhoto(@Header("Authorization") token: String): Response<AuthResponse>
-
-    @GET("/api/recommendations")
-    suspend fun getRecommendations(@Header("Authorization") token: String): Response<List<com.example.jansaarthi.data.model.Scheme>>
 }

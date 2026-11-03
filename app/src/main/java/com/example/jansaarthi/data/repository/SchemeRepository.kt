@@ -1,7 +1,5 @@
 package com.example.jansaarthi.data.repository
 
-import com.example.jansaarthi.App
-import com.example.jansaarthi.data.model.Scheme
 import com.example.jansaarthi.data.model.SchemeDetailResponse
 import com.example.jansaarthi.data.model.SchemeFilterConstants
 import com.example.jansaarthi.data.model.SchemeListResponse
@@ -156,25 +154,5 @@ class SchemeRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
-    }
-
-    /**
-     * Retained solely for legacy recommendations API compatibility without impacting Scheme Catalogue.
-     */
-    suspend fun getRecommendedSchemes(): List<Scheme> = withContext(ioDispatcher) {
-        try {
-            val tokenString = com.example.jansaarthi.data.local.TokenManager(App.instance).getToken()
-            if (tokenString != null) {
-                val response = RetrofitClient.instance.getRecommendations("Bearer $tokenString")
-                if (response.isSuccessful && response.body() != null) {
-                    return@withContext response.body()!!
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        emptyList()
     }
 }
