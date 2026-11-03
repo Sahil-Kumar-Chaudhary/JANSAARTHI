@@ -258,3 +258,5 @@ exports.getSchemeById = async (req, res) => {
         });
     }
 };
+
+exports.formatSchemeResponse = formatSchemeResponse;
