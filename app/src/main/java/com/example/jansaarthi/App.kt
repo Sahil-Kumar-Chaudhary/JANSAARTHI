@@ -6,6 +6,9 @@ import com.example.jansaarthi.data.repository.SettingsRepository
 class App : Application() {
     lateinit var settingsRepository: SettingsRepository
         private set
+
+    lateinit var tokenManager: com.example.jansaarthi.data.local.TokenManager
+        private set
         
     lateinit var authRepository: com.example.jansaarthi.data.repository.AuthRepository
         private set
@@ -14,6 +17,15 @@ class App : Application() {
         private set
 
     lateinit var schemeRepository: com.example.jansaarthi.data.repository.SchemeRepository
+        private set
+
+    lateinit var recommendationRepository: com.example.jansaarthi.data.repository.RecommendationRepository
+        private set
+
+    lateinit var savedSchemeRepository: com.example.jansaarthi.data.repository.SavedSchemeRepository
+        private set
+
+    lateinit var comparisonRepository: com.example.jansaarthi.data.repository.SchemeComparisonRepository
         private set
 
     override fun onCreate() {
@@ -27,10 +39,17 @@ class App : Application() {
         // - Controlled environment override is permitted only in debug builds via explicit selection
         com.example.jansaarthi.data.network.RetrofitClient.initEnvironment(this)
 
-        val tokenManager = com.example.jansaarthi.data.local.TokenManager(this)
+        tokenManager = com.example.jansaarthi.data.local.TokenManager(this)
         authRepository = com.example.jansaarthi.data.repository.AuthRepository(tokenManager)
         ragRepository = com.example.jansaarthi.data.repository.RagRepository()
         schemeRepository = com.example.jansaarthi.data.repository.SchemeRepository()
+        recommendationRepository = com.example.jansaarthi.data.repository.RecommendationRepository(
+            tokenProvider = { tokenManager.getToken() }
+        )
+        savedSchemeRepository = com.example.jansaarthi.data.repository.SavedSchemeRepository(
+            tokenProvider = { tokenManager.getToken() }
+        )
+        comparisonRepository = com.example.jansaarthi.data.repository.SchemeComparisonRepository()
     }
 
     companion object {
