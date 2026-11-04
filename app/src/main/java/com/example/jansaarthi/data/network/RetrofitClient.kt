@@ -200,4 +200,10 @@ object RetrofitClient {
 
     val schemeApi: SchemeApi
         get() = retrofit.create(SchemeApi::class.java)
+
+    val recommendationApi: RecommendationApi
+        get() = retrofit.create(RecommendationApi::class.java)
+
+    val savedSchemeApi: SavedSchemeApi
+        get() = retrofit.create(SavedSchemeApi::class.java)
 }
