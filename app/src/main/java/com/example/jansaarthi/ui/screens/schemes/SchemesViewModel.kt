@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.jansaarthi.App
 import com.example.jansaarthi.data.model.SchemeFilterConstants
 import com.example.jansaarthi.data.model.SchemeRecord
+import com.example.jansaarthi.data.repository.ComparisonToggleResult
+import com.example.jansaarthi.data.repository.SavedSchemeRepository
+import com.example.jansaarthi.data.repository.SchemeComparisonRepository
 import com.example.jansaarthi.data.repository.SchemeRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -32,6 +35,8 @@ data class SchemesUiState(
     val errorMessage: String? = null,
     val paginationErrorMessage: String? = null,
     val bookmarkedIds: Set<String> = emptySet(),
+    val bookmarkInFlightIds: Set<String> = emptySet(),
+    val selectedCompareIds: List<String> = emptyList(),
     val availableStates: List<String> = SchemeFilterConstants.defaultStates
 ) {
     val hasMorePages: Boolean
@@ -51,10 +56,26 @@ class SchemesViewModel(
         SchemeRepository()
     },
     autoLoad: Boolean = true,
-    private val searchDebounceMs: Long = 350L
+    private val searchDebounceMs: Long = 350L,
+    private val savedRepository: SavedSchemeRepository = try {
+        App.instance.savedSchemeRepository
+    } catch (_: Exception) {
+        SavedSchemeRepository()
+    },
+    private val comparisonRepository: SchemeComparisonRepository = try {
+        App.instance.comparisonRepository
+    } catch (_: Exception) {
+        SchemeComparisonRepository()
+    }
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SchemesUiState())
+    private val _uiState = MutableStateFlow(
+        SchemesUiState(
+            bookmarkedIds = savedRepository.savedIds.value,
+            bookmarkInFlightIds = savedRepository.inFlightIds.value,
+            selectedCompareIds = comparisonRepository.selectedSchemeIds.value
+        )
+    )
     val uiState: StateFlow<SchemesUiState> = _uiState.asStateFlow()
 
     private var searchDebounceJob: Job? = null
@@ -62,8 +83,26 @@ class SchemesViewModel(
     private var requestGeneration: Long = 0L
 
     init {
+        viewModelScope.launch {
+            savedRepository.savedIds.collect { ids ->
+                _uiState.update { it.copy(bookmarkedIds = ids) }
+            }
+        }
+        viewModelScope.launch {
+            savedRepository.inFlightIds.collect { inFlight ->
+                _uiState.update { it.copy(bookmarkInFlightIds = inFlight) }
+            }
+        }
+        viewModelScope.launch {
+            comparisonRepository.selectedSchemeIds.collect { compareIds ->
+                _uiState.update { it.copy(selectedCompareIds = compareIds) }
+            }
+        }
         if (autoLoad) {
             loadFirstPage(isRefresh = false)
+            viewModelScope.launch {
+                savedRepository.loadSavedSchemesIfNeeded()
+            }
         }
     }
 
@@ -163,16 +202,29 @@ class SchemesViewModel(
         loadFirstPage(isRefresh = false)
     }
 
-    fun toggleBookmark(schemeId: String) {
-        if (schemeId.isBlank()) return
-        _uiState.update { state ->
-            val updated = if (schemeId in state.bookmarkedIds) {
-                state.bookmarkedIds - schemeId
-            } else {
-                state.bookmarkedIds + schemeId
+    fun toggleBookmark(schemeId: String, onComplete: (Result<Boolean>) -> Unit = {}) {
+        val cleanId = schemeId.trim().uppercase()
+        if (cleanId.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val res = savedRepository.toggleBookmark(cleanId)
+                onComplete(res)
+            } catch (e: CancellationException) {
+                throw e
             }
-            state.copy(bookmarkedIds = updated)
         }
+    }
+
+    fun toggleCompare(schemeId: String): ComparisonToggleResult {
+        return comparisonRepository.toggleScheme(schemeId)
+    }
+
+    fun removeCompareSelection(schemeId: String) {
+        comparisonRepository.removeScheme(schemeId)
+    }
+
+    fun clearCompareSelection() {
+        comparisonRepository.clearAll()
     }
 
     fun loadFirstPage(isRefresh: Boolean = false) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.*
@@ -22,14 +23,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.jansaarthi.R
 import com.example.jansaarthi.data.model.SchemeDataCompleteness
 import com.example.jansaarthi.data.model.SchemeRecord
+import com.example.jansaarthi.data.repository.ComparisonToggleResult
+import com.example.jansaarthi.ui.components.ComparisonTrayBar
 import com.example.jansaarthi.ui.theme.isAppInDarkTheme
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -38,29 +44,34 @@ import java.util.Locale
 fun SchemeDetailsScreen(
     schemeId: String,
     onBack: () -> Unit,
+    onOpenComparison: () -> Unit = {},
     viewModel: SchemeDetailsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isDark = isAppInDarkTheme()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     LaunchedEffect(schemeId) {
         viewModel.loadSchemeDetails(schemeId)
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
-                            text = "Scheme Details",
+                            text = stringResource(R.string.scheme_details_title),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         if (schemeId.isNotBlank()) {
                             Text(
-                                text = "ID: $schemeId",
+                                text = stringResource(R.string.scheme_details_id, schemeId),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -71,23 +82,100 @@ fun SchemeDetailsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.scheme_cd_back),
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 },
                 actions = {
+                    if (uiState.scheme != null) {
+                        IconButton(
+                            onClick = {
+                                val res = viewModel.toggleCompare()
+                                scope.launch {
+                                    when (res) {
+                                        ComparisonToggleResult.MAX_LIMIT_REACHED ->
+                                            snackbarHostState.showSnackbar(context.getString(R.string.compare_max_limit_msg))
+                                        ComparisonToggleResult.ADDED ->
+                                            snackbarHostState.showSnackbar(context.getString(R.string.compare_selected_action))
+                                        else -> {}
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.CompareArrows,
+                                contentDescription = stringResource(
+                                    if (uiState.isSelectedForCompare) R.string.compare_selected_action else R.string.compare_select_action
+                                ),
+                                tint = if (uiState.isSelectedForCompare) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                }
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.toggleBookmark { res ->
+                                    scope.launch {
+                                        val msg = res.fold(
+                                            onSuccess = { nowSaved ->
+                                                context.getString(
+                                                    if (nowSaved) R.string.saved_feedback_added
+                                                    else R.string.saved_feedback_removed
+                                                )
+                                            },
+                                            onFailure = { err ->
+                                                err.message ?: context.getString(R.string.saved_feedback_failed)
+                                            }
+                                        )
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                }
+                            },
+                            enabled = !uiState.isBookmarkInFlight
+                        ) {
+                            if (uiState.isBookmarkInFlight) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (uiState.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = stringResource(
+                                        if (uiState.isBookmarked) R.string.schemes_cd_saved else R.string.schemes_cd_save_scheme
+                                    ),
+                                    tint = if (uiState.isBookmarked) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.onBackground
+                                    }
+                                )
+                            }
+                        }
+                    }
                     if (!uiState.isLoading && schemeId.isNotBlank()) {
                         IconButton(onClick = { viewModel.retry() }) {
                             Icon(
                                 Icons.Default.Refresh,
-                                contentDescription = "Refresh details",
+                                contentDescription = stringResource(R.string.scheme_cd_refresh_details),
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
                         }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        },
+        bottomBar = {
+            ComparisonTrayBar(
+                selectedIds = uiState.selectedCompareIds,
+                onRemoveId = viewModel::removeCompareScheme,
+                onClearAll = viewModel::clearCompareSelection,
+                onCompareClick = onOpenComparison
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -108,7 +196,7 @@ fun SchemeDetailsScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Loading details for $schemeId...",
+                                text = stringResource(R.string.scheme_details_loading, schemeId),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -117,13 +205,20 @@ fun SchemeDetailsScreen(
                 }
 
                 uiState.isNotFound -> {
+                    val notFoundMsg = if (uiState.errorMessage.isNullOrBlank() ||
+                        uiState.errorMessage!!.contains("not found", ignoreCase = true)
+                    ) {
+                        stringResource(R.string.scheme_not_found_message, schemeId)
+                    } else {
+                        localizedSchemeErrorMessage(uiState.errorMessage)
+                    }
                     DetailsStatusFeedback(
                         icon = Icons.Default.SearchOff,
                         iconTint = MaterialTheme.colorScheme.secondary,
                         badgeBg = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
-                        title = "Scheme Not Found",
-                        message = uiState.errorMessage ?: "The requested scheme record '$schemeId' could not be found in the database.",
-                        primaryLabel = "Go Back",
+                        title = stringResource(R.string.scheme_not_found_title),
+                        message = notFoundMsg,
+                        primaryLabel = stringResource(R.string.scheme_go_back),
                         onPrimaryClick = onBack
                     )
                 }
@@ -133,11 +228,11 @@ fun SchemeDetailsScreen(
                         icon = Icons.Default.CloudOff,
                         iconTint = MaterialTheme.colorScheme.error,
                         badgeBg = MaterialTheme.colorScheme.errorContainer,
-                        title = "Unable to Load Scheme",
-                        message = uiState.errorMessage!!,
-                        primaryLabel = "Retry",
+                        title = stringResource(R.string.scheme_unable_to_load_title),
+                        message = localizedSchemeErrorMessage(uiState.errorMessage),
+                        primaryLabel = stringResource(R.string.schemes_retry),
                         onPrimaryClick = { viewModel.retry() },
-                        secondaryLabel = "Go Back",
+                        secondaryLabel = stringResource(R.string.scheme_go_back),
                         onSecondaryClick = onBack
                     )
                 }
@@ -171,7 +266,7 @@ private fun SchemeDetailsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Scheme Title & Description
-        DetailSectionCard(title = "1. Overview & Description", icon = Icons.Default.Description) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_1_overview), icon = Icons.Default.Description) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -193,7 +288,7 @@ private fun SchemeDetailsContent(
                 if (!scheme.schemeLaunchDate.isNullOrBlank()) {
                     Surface(shape = RoundedCornerShape(6.dp), color = neutralBg) {
                         Text(
-                            text = "Launched: ${scheme.schemeLaunchDate}",
+                            text = stringResource(R.string.scheme_launched_prefix, scheme.schemeLaunchDate),
                             fontSize = 11.sp,
                             color = neutralText,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -205,7 +300,7 @@ private fun SchemeDetailsContent(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = scheme.displayName,
+                text = localizedSchemeDisplayName(scheme.displayName),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -226,7 +321,7 @@ private fun SchemeDetailsContent(
                 )
             } else {
                 Text(
-                    text = "Detailed narrative description is not currently populated in the catalogue dataset.",
+                    text = stringResource(R.string.scheme_description_unavailable),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
@@ -260,7 +355,7 @@ private fun SchemeDetailsContent(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (!scheme.resolvedVerificationStatus.equals("Verified", ignoreCase = true)) {
                             Text(
-                                text = "Information not verified.",
+                                text = stringResource(R.string.scheme_banner_unverified),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -268,7 +363,7 @@ private fun SchemeDetailsContent(
                         }
                         if (scheme.resolvedSchemeStatus.equals("unknown", ignoreCase = true)) {
                             Text(
-                                text = "Status currently unknown — official active/discontinued status requires verification.",
+                                text = stringResource(R.string.scheme_banner_status_unknown),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -279,45 +374,46 @@ private fun SchemeDetailsContent(
         }
 
         // 2. Government Level & Ministry
-        DetailSectionCard(title = "2. Government Level & Authority", icon = Icons.Default.AccountBalance) {
-            val govLabel = when (scheme.resolvedGovernmentLevel.lowercase()) {
-                "central" -> "Central Government"
-                "state" -> "State Government"
-                "union territory" -> "Union Territory"
-                else -> "Unknown"
-            }
-            DetailKeyValueRow("Government Level", govLabel)
-            DetailKeyValueRow("Ministry", scheme.ministry?.takeIf { it.isNotBlank() } ?: "Not specified")
+        DetailSectionCard(title = stringResource(R.string.scheme_section_2_authority), icon = Icons.Default.AccountBalance) {
+            val govLabel = localizedFullGovernmentLevel(scheme.resolvedGovernmentLevel)
+            DetailKeyValueRow(stringResource(R.string.scheme_label_gov_level), govLabel)
+            DetailKeyValueRow(
+                stringResource(R.string.scheme_label_ministry),
+                scheme.ministry?.takeIf { it.isNotBlank() } ?: stringResource(R.string.scheme_not_specified)
+            )
             if (!scheme.department.isNullOrBlank()) {
-                DetailKeyValueRow("Department", scheme.department)
+                DetailKeyValueRow(stringResource(R.string.scheme_label_department), scheme.department)
             }
             if (!scheme.implementingAgency.isNullOrBlank()) {
-                DetailKeyValueRow("Implementing Agency", scheme.implementingAgency)
+                DetailKeyValueRow(stringResource(R.string.scheme_label_implementing_agency), scheme.implementingAgency)
             }
         }
 
         // 3. Category & Applicable States
-        DetailSectionCard(title = "3. Category & Applicable Regions", icon = Icons.Default.Category) {
-            DetailKeyValueRow("Category", scheme.displayCategory)
+        DetailSectionCard(title = stringResource(R.string.scheme_section_3_regions), icon = Icons.Default.Category) {
+            DetailKeyValueRow(stringResource(R.string.scheme_label_category), localizedCategoryLabel(scheme.displayCategory))
             if (!scheme.subcategory.isNullOrBlank()) {
-                DetailKeyValueRow("Subcategory", scheme.subcategory)
+                DetailKeyValueRow(stringResource(R.string.scheme_label_subcategory), scheme.subcategory)
             }
             val states = scheme.safeApplicableStates
             DetailKeyValueRow(
-                label = "Applicable States",
+                label = stringResource(R.string.scheme_label_applicable_states),
                 value = if (states.isNotEmpty()) {
-                    states.joinToString(", ")
+                    localizedStatesList(states)
                 } else {
-                    "Not specified in source metadata"
+                    stringResource(R.string.scheme_states_not_specified)
                 }
             )
             if (!scheme.geographicalCriteria.isNullOrBlank()) {
-                DetailKeyValueRow("Geographical Scope", scheme.geographicalCriteria)
+                DetailKeyValueRow(
+                    stringResource(R.string.scheme_label_geo_scope),
+                    localizedStateLabel(scheme.geographicalCriteria)
+                )
             }
         }
 
         // 4. Target Beneficiaries & Purpose
-        DetailSectionCard(title = "4. Target Beneficiaries & Purpose", icon = Icons.Default.Groups) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_4_target), icon = Icons.Default.Groups) {
             val targetText = scheme.resolvedTargetGroup
             if (!targetText.isNullOrBlank()) {
                 Text(
@@ -328,23 +424,23 @@ private fun SchemeDetailsContent(
                 )
             } else {
                 Text(
-                    text = "Target beneficiary group is not specified.",
+                    text = stringResource(R.string.scheme_target_not_specified),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (!scheme.occupation.isNullOrEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                DetailKeyValueRow("Occupations", scheme.occupation.joinToString(", "))
+                DetailKeyValueRow(stringResource(R.string.scheme_label_occupations), scheme.occupation.joinToString(", "))
             }
             if (!scheme.socialCategoryCriteria.isNullOrEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                DetailKeyValueRow("Social Categories", scheme.socialCategoryCriteria.joinToString(", "))
+                DetailKeyValueRow(stringResource(R.string.scheme_label_social_categories), scheme.socialCategoryCriteria.joinToString(", "))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Surface(shape = RoundedCornerShape(8.dp), color = neutralBg, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Note: Target group categorization indicates intended policy scope and does not constitute individual eligibility confirmation.",
+                    text = stringResource(R.string.scheme_target_disclaimer),
                     fontSize = 11.5.sp,
                     color = neutralText,
                     lineHeight = 16.sp,
@@ -354,86 +450,90 @@ private fun SchemeDetailsContent(
         }
 
         // 5. Benefits
-        DetailSectionCard(title = "5. Benefits & Assistance", icon = Icons.Default.Payments) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_5_benefits), icon = Icons.Default.Payments) {
             if (scheme.hasAnyFinancialBenefit) {
                 val formatter = NumberFormat.getNumberInstance(Locale("en", "IN"))
                 if (!scheme.benefitType.isNullOrBlank()) {
-                    DetailKeyValueRow("Benefit Type", scheme.benefitType)
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_benefit_type), scheme.benefitType)
                 }
                 if (scheme.minimumBenefit != null) {
-                    DetailKeyValueRow("Minimum Benefit", "₹${formatter.format(scheme.minimumBenefit)}")
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_min_benefit), "₹${formatter.format(scheme.minimumBenefit)}")
                 }
                 if (scheme.maximumBenefit != null) {
-                    DetailKeyValueRow("Maximum Benefit", "₹${formatter.format(scheme.maximumBenefit)}")
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_max_benefit), "₹${formatter.format(scheme.maximumBenefit)}")
                 }
                 if (!scheme.subsidyDetails.isNullOrBlank()) {
-                    DetailKeyValueRow("Subsidy Details", scheme.subsidyDetails)
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_subsidy_details), scheme.subsidyDetails)
                 }
                 if (!scheme.loanDetails.isNullOrBlank()) {
-                    DetailKeyValueRow("Loan Details", scheme.loanDetails)
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_loan_details), scheme.loanDetails)
                 }
                 if (!scheme.interestDetails.isNullOrBlank()) {
-                    DetailKeyValueRow("Interest Details", scheme.interestDetails)
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_interest_details), scheme.interestDetails)
                 }
                 scheme.otherBenefits.orEmpty().filter { it.isNotBlank() }.forEach { extra ->
                     BulletRow(extra)
                 }
             } else {
-                UnavailableNoticeText("Verified benefit figures and assistance amounts are not currently available for this record.")
+                UnavailableNoticeText(stringResource(R.string.scheme_benefits_unavailable))
             }
         }
 
         // 6. Eligibility Criteria
         DetailSectionCard(
-            title = "6. Eligibility Criteria",
+            title = stringResource(R.string.scheme_section_6_eligibility),
             icon = Icons.AutoMirrored.Filled.Rule,
-            trailingBadge = scheme.resolvedEligibilityStatus
+            trailingBadge = localizedEligibilityStatus(scheme.resolvedEligibilityStatus)
         ) {
             val rules = scheme.safeEligibilityCriteria
             if (rules.isNotEmpty()) {
                 rules.forEach { rule -> BulletRow(rule) }
             } else {
-                UnavailableNoticeText("Eligibility details have not yet been verified.")
+                UnavailableNoticeText(stringResource(R.string.scheme_eligibility_unavailable))
             }
 
             scheme.ageCriteria?.let { age ->
                 if (age.minAge != null || age.maxAge != null || !age.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     val ageText = age.description ?: listOfNotNull(
-                        age.minAge?.let { "Min $it yrs" },
-                        age.maxAge?.let { "Max $it yrs" }
+                        age.minAge?.let { stringResource(R.string.scheme_min_age_fmt, it) },
+                        age.maxAge?.let { stringResource(R.string.scheme_max_age_fmt, it) }
                     ).joinToString(" • ")
-                    DetailKeyValueRow("Age Criteria", ageText)
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_age_criteria), ageText)
                 }
             }
             scheme.incomeCriteria?.let { inc ->
                 if (inc.maxIncome != null || !inc.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    val incText = inc.description ?: "Up to ${inc.currency ?: "INR"} ${inc.maxIncome?.toLong()}"
-                    DetailKeyValueRow("Income Criteria", incText)
+                    val incText = inc.description ?: stringResource(
+                        R.string.scheme_income_up_to_fmt,
+                        inc.currency ?: "INR",
+                        inc.maxIncome?.toLong()?.toString() ?: ""
+                    )
+                    DetailKeyValueRow(stringResource(R.string.scheme_label_income_criteria), incText)
                 }
             }
         }
 
         // 7. Required Documents
-        DetailSectionCard(title = "7. Required Documents", icon = Icons.Default.FolderShared) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_7_documents), icon = Icons.Default.FolderShared) {
             val docs = scheme.safeRequiredDocuments
             if (docs.isNotEmpty()) {
                 docs.forEach { doc -> BulletRow(doc) }
             } else {
-                UnavailableNoticeText("Document requirements are not currently available.")
+                UnavailableNoticeText(stringResource(R.string.scheme_documents_unavailable))
             }
         }
 
         // 8. Application Process
-        DetailSectionCard(title = "8. Application Process", icon = Icons.AutoMirrored.Filled.Assignment) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_8_application), icon = Icons.AutoMirrored.Filled.Assignment) {
             val appStatusLabel = when (scheme.resolvedApplicationStatus.lowercase()) {
-                "open" -> "Open"
-                "closed" -> "Closed"
-                "upcoming" -> "Upcoming"
-                else -> "Application availability not confirmed."
+                "open" -> stringResource(R.string.scheme_app_status_open)
+                "closed" -> stringResource(R.string.scheme_app_status_closed)
+                "upcoming" -> stringResource(R.string.scheme_app_status_upcoming)
+                else -> stringResource(R.string.scheme_app_status_unknown)
             }
-            DetailKeyValueRow("Application Status", appStatusLabel)
+            DetailKeyValueRow(stringResource(R.string.scheme_label_app_status), appStatusLabel)
             Spacer(modifier = Modifier.height(4.dp))
             if (!scheme.applicationProcess.isNullOrBlank()) {
                 Text(
@@ -443,22 +543,27 @@ private fun SchemeDetailsContent(
                     lineHeight = 19.sp
                 )
             } else {
-                UnavailableNoticeText("Step-by-step application instructions are not currently available.")
+                UnavailableNoticeText(stringResource(R.string.scheme_app_steps_unavailable))
             }
         }
 
         // 9. Official Source & Application Links
-        DetailSectionCard(title = "9. Official Source & Application Links", icon = Icons.Default.Public) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_9_sources), icon = Icons.Default.Public) {
             val catalogue = scheme.catalogueSource?.takeIf { it.isNotBlank() }
                 ?: scheme.sourcePlatform?.takeIf { it.isNotBlank() }
 
             DetailKeyValueRow(
-                label = "Catalogue Provenance",
-                value = if (catalogue != null) "$catalogue (index reference only)" else "Not specified"
+                label = stringResource(R.string.scheme_label_catalogue_provenance),
+                value = if (catalogue != null) {
+                    stringResource(R.string.scheme_catalogue_index_fmt, catalogue)
+                } else {
+                    stringResource(R.string.scheme_not_specified)
+                }
             )
             DetailKeyValueRow(
-                label = "Official Government Source",
-                value = scheme.sourceName?.takeIf { it.isNotBlank() } ?: "Not individually verified"
+                label = stringResource(R.string.scheme_label_official_source),
+                value = scheme.sourceName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.scheme_not_individually_verified)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -469,32 +574,32 @@ private fun SchemeDetailsContent(
 
             if (specificSourceUrl != null) {
                 ExternalLinkButton(
-                    label = "Open Official Scheme Page",
+                    label = stringResource(R.string.scheme_btn_official_page),
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(specificSourceUrl)))
                     }
                 )
             } else {
-                UnavailableNoticeText("Individual official scheme webpage URL is currently unavailable.")
+                UnavailableNoticeText(stringResource(R.string.scheme_source_url_unavailable))
             }
 
             if (appUrl != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 ExternalLinkButton(
-                    label = "Open Official Application Portal",
+                    label = stringResource(R.string.scheme_btn_application_portal),
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(appUrl)))
                     }
                 )
             } else {
                 Spacer(modifier = Modifier.height(4.dp))
-                UnavailableNoticeText("Official application link is not available.")
+                UnavailableNoticeText(stringResource(R.string.scheme_app_url_unavailable))
             }
 
             if (guidelinesUrl != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 ExternalLinkButton(
-                    label = "View Official Guidelines",
+                    label = stringResource(R.string.scheme_btn_guidelines),
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guidelinesUrl)))
                     }
@@ -503,43 +608,49 @@ private fun SchemeDetailsContent(
         }
 
         // 10. Verification & Data Completeness Audit
-        DetailSectionCard(title = "10. Verification & Update Information", icon = Icons.Default.VerifiedUser) {
+        DetailSectionCard(title = stringResource(R.string.scheme_section_10_verification), icon = Icons.Default.VerifiedUser) {
             val statusText = when (scheme.resolvedSchemeStatus.lowercase()) {
-                "active" -> "Active"
-                "discontinued" -> "Discontinued"
-                "proposed" -> "Proposed"
-                else -> "Status currently unknown."
+                "active" -> stringResource(R.string.scheme_status_active)
+                "discontinued" -> stringResource(R.string.scheme_status_discontinued)
+                "proposed" -> stringResource(R.string.scheme_status_proposed)
+                else -> stringResource(R.string.scheme_status_currently_unknown)
             }
             val verText = if (scheme.resolvedVerificationStatus.equals("Verified", ignoreCase = true)) {
-                "Verified"
+                stringResource(R.string.scheme_verified)
             } else {
-                "Information not verified."
+                stringResource(R.string.scheme_banner_unverified)
             }
 
-            DetailKeyValueRow("Lifecycle Status", statusText)
-            DetailKeyValueRow("Record Verification", verText)
-            DetailKeyValueRow("Last Updated", scheme.lastUpdatedAt ?: scheme.updatedAt ?: "Unknown")
-            DetailKeyValueRow("Last Verified", scheme.lastVerifiedAt ?: "Not yet verified")
+            DetailKeyValueRow(stringResource(R.string.scheme_label_lifecycle_status), statusText)
+            DetailKeyValueRow(stringResource(R.string.scheme_label_record_verification), verText)
+            DetailKeyValueRow(
+                stringResource(R.string.scheme_label_last_updated),
+                scheme.lastUpdatedAt ?: scheme.updatedAt ?: stringResource(R.string.scheme_unknown)
+            )
+            DetailKeyValueRow(
+                stringResource(R.string.scheme_label_last_verified),
+                scheme.lastVerifiedAt ?: stringResource(R.string.scheme_not_yet_verified)
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Data Completeness Audit",
+                text = stringResource(R.string.scheme_audit_heading),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
 
-            CompletenessFlagRow("Verified Eligibility Criteria", completeness.hasVerifiedEligibility)
-            CompletenessFlagRow("Verified Financial Benefits", completeness.hasVerifiedBenefits)
-            CompletenessFlagRow("Verified Required Documents", completeness.hasVerifiedDocuments)
-            CompletenessFlagRow("Verified Application Process", completeness.hasVerifiedApplicationProcess)
-            CompletenessFlagRow("Official Application URL", completeness.hasOfficialApplicationUrl)
-            CompletenessFlagRow("Verified Lifecycle Status", completeness.hasVerifiedStatus)
-            CompletenessFlagRow("Traceable Official Source URL", completeness.hasTraceableOfficialSource)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_eligibility), completeness.hasVerifiedEligibility)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_benefits), completeness.hasVerifiedBenefits)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_documents), completeness.hasVerifiedDocuments)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_process), completeness.hasVerifiedApplicationProcess)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_app_url), completeness.hasOfficialApplicationUrl)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_status), completeness.hasVerifiedStatus)
+            CompletenessFlagRow(stringResource(R.string.scheme_audit_source_url), completeness.hasTraceableOfficialSource)
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -586,7 +697,9 @@ private fun DetailSectionCard(
                 }
 
                 if (!trailingBadge.isNullOrBlank()) {
-                    val isVerified = trailingBadge.equals("Verified", ignoreCase = true)
+                    val verifiedWord = stringResource(R.string.scheme_verified)
+                    val isVerified = trailingBadge.equals("Verified", ignoreCase = true) ||
+                        trailingBadge.equals(verifiedWord, ignoreCase = true)
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (isVerified) {
@@ -685,7 +798,10 @@ private fun CompletenessFlagRow(label: String, available: Boolean) {
         Text(
             text = label,
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -696,7 +812,9 @@ private fun CompletenessFlagRow(label: String, available: Boolean) {
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = if (available) "Available" else "Missing / Unverified",
+                text = stringResource(
+                    if (available) R.string.scheme_audit_available else R.string.scheme_audit_missing
+                ),
                 fontSize = 11.5.sp,
                 fontWeight = if (available) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (available) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant

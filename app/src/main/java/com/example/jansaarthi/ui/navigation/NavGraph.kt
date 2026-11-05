@@ -25,7 +25,10 @@ import com.example.jansaarthi.ui.screens.partners.PartnersScreen
 import com.example.jansaarthi.ui.screens.profile.*
 import com.example.jansaarthi.ui.screens.notifications.NotificationScreen
 import com.example.jansaarthi.ui.screens.rag.RagScreen
+import com.example.jansaarthi.ui.screens.recommendations.RecommendationsScreen
 import com.example.jansaarthi.ui.screens.requirement.RequirementScreen
+import com.example.jansaarthi.ui.screens.saved.SavedSchemesScreen
+import com.example.jansaarthi.ui.screens.comparison.SchemeComparisonScreen
 
 object Routes {
     const val SPLASH = "splash"
@@ -62,6 +65,8 @@ object Routes {
     const val SCHEME_DETAILS_ARG = "schemeId"
     const val SCHEME_DETAILS_WITH_ARG = "scheme_details/{schemeId}"
     const val RECOMMENDATIONS = "recommendations"
+    const val SAVED_SCHEMES = "saved_schemes"
+    const val SCHEME_COMPARISON = "scheme_comparison"
     const val ELIGIBILITY = "eligibility"
     const val PARTNER_DETAILS = "partner_details"
     const val DOCUMENTS = "documents"
@@ -241,7 +246,8 @@ fun AppNavGraph(
                 AuthGuard(navController) {
                     SchemeDetailsScreen(
                         schemeId = schemeId,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        onOpenComparison = { navController.navigate(Routes.SCHEME_COMPARISON) }
                     )
                 }
             }
@@ -250,12 +256,90 @@ fun AppNavGraph(
                 AuthGuard(navController) {
                     SchemeDetailsScreen(
                         schemeId = "",
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        onOpenComparison = { navController.navigate(Routes.SCHEME_COMPARISON) }
                     )
                 }
             }
             composable(Routes.RECOMMENDATIONS) {
-                AuthGuard(navController) { com.example.jansaarthi.ui.screens.PlaceholderScreen(navController, "Recommendations", Routes.ELIGIBILITY) }
+                AuthGuard(navController) {
+                    RecommendationsScreen(
+                        onBack = { navController.popBackStack() },
+                        onEditRequirement = {
+                            if (!navController.popBackStack(Routes.REQUIREMENT, inclusive = false)) {
+                                navController.navigate(Routes.REQUIREMENT) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                        onNavigateToProfile = { navController.navigate(Routes.PROFILE) },
+                        onViewSchemeDetails = { schemeId ->
+                            if (schemeId.isNotBlank()) {
+                                navController.navigate(Routes.schemeDetailsRoute(schemeId))
+                            }
+                        },
+                        onOpenComparison = {
+                            navController.navigate(Routes.SCHEME_COMPARISON)
+                        },
+                        onRequireLogin = {
+                            App.instance.savedSchemeRepository.clearLocalState()
+                            App.instance.comparisonRepository.clearAll()
+                            App.instance.authRepository.logout()
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
+            composable(Routes.SAVED_SCHEMES) {
+                AuthGuard(navController) {
+                    SavedSchemesScreen(
+                        onBack = { navController.popBackStack() },
+                        onExploreCatalogue = {
+                            navController.navigate(Routes.SCHEMES) {
+                                popUpTo(Routes.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onViewSchemeDetails = { schemeId ->
+                            if (schemeId.isNotBlank()) {
+                                navController.navigate(Routes.schemeDetailsRoute(schemeId))
+                            }
+                        },
+                        onOpenComparison = {
+                            navController.navigate(Routes.SCHEME_COMPARISON)
+                        },
+                        onRequireLogin = {
+                            App.instance.savedSchemeRepository.clearLocalState()
+                            App.instance.comparisonRepository.clearAll()
+                            App.instance.authRepository.logout()
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
+            composable(Routes.SCHEME_COMPARISON) {
+                AuthGuard(navController) {
+                    SchemeComparisonScreen(
+                        onBack = { navController.popBackStack() },
+                        onBrowseCatalogue = {
+                            navController.navigate(Routes.SCHEMES) {
+                                popUpTo(Routes.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onViewSchemeDetails = { schemeId ->
+                            if (schemeId.isNotBlank()) {
+                                navController.navigate(Routes.schemeDetailsRoute(schemeId))
+                            }
+                        }
+                    )
+                }
             }
             composable(Routes.ELIGIBILITY) {
                 AuthGuard(navController) { com.example.jansaarthi.ui.screens.PlaceholderScreen(navController, "Eligibility", Routes.CALCULATOR) }

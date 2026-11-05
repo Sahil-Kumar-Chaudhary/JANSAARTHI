@@ -57,7 +57,14 @@ fun ProfileScreen(navController: NavController) {
     val context = LocalContext.current
 
     val currentUser by App.instance.authRepository.currentUser.collectAsState()
+    val savedCount by App.instance.savedSchemeRepository.totalSavedCount.collectAsState()
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        if (App.instance.authRepository.isLoggedIn()) {
+            App.instance.savedSchemeRepository.loadSavedSchemesIfNeeded()
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -311,6 +318,18 @@ fun ProfileScreen(navController: NavController) {
                             subtitle = verifiedStatus,
                             isVerifiedBadge = isVerified
                         ) { navController.navigate(Routes.PROFILE_IDENTITY_VERIFICATION) }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        ProfileMenuRow(
+                            icon = Icons.Default.Bookmark,
+                            title = stringResource(R.string.saved_screen_title),
+                            subtitle = if (savedCount > 0) {
+                                stringResource(R.string.saved_profile_subtitle_count, savedCount)
+                            } else {
+                                stringResource(R.string.saved_profile_subtitle_empty)
+                            }
+                        ) { navController.navigate(Routes.SAVED_SCHEMES) }
                     }
                 }
 
@@ -371,6 +390,8 @@ fun ProfileScreen(navController: NavController) {
             Button(
                 onClick = {
                     scope.launch {
+                        App.instance.savedSchemeRepository.clearLocalState()
+                        App.instance.comparisonRepository.clearAll()
                         App.instance.authRepository.logout()
                         navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
                     }

@@ -21,8 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,10 +33,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.example.jansaarthi.R
 import com.example.jansaarthi.data.model.SchemeFilterConstants
 import com.example.jansaarthi.data.model.SchemeRecord
+import com.example.jansaarthi.data.repository.ComparisonToggleResult
+import com.example.jansaarthi.ui.components.ComparisonTrayBar
 import com.example.jansaarthi.ui.navigation.Routes
 import com.example.jansaarthi.ui.theme.isAppInDarkTheme
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,6 +51,9 @@ fun SchemesScreen(
     val uiState by viewModel.uiState.collectAsState()
     val isDark = isAppInDarkTheme()
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var showStateFilterSheet by remember { mutableStateOf(false) }
 
@@ -57,6 +67,19 @@ fun SchemesScreen(
     LaunchedEffect(uiState.isRefreshing) {
         if (!uiState.isRefreshing) {
             pullRefreshState.endRefresh()
+        }
+    }
+
+    // Reset list scroll position to top when search query or filters change
+    LaunchedEffect(
+        uiState.searchQuery,
+        uiState.selectedCategory,
+        uiState.selectedGovernmentLevel,
+        uiState.selectedState,
+        uiState.includeNational
+    ) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
         }
     }
 
@@ -88,14 +111,14 @@ fun SchemesScreen(
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "Filter by State",
+                    text = stringResource(R.string.schemes_filter_state_title),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Shows schemes explicitly tagged for the selected state. Schemes without confirmed state lists remain excluded unless national inclusion is toggled.",
+                    text = stringResource(R.string.schemes_filter_state_desc),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
@@ -118,13 +141,13 @@ fun SchemesScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Include verified All-India schemes",
+                                text = stringResource(R.string.schemes_include_national_title),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Applies only to records explicitly tagged All India",
+                                text = stringResource(R.string.schemes_include_national_desc),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -146,7 +169,7 @@ fun SchemesScreen(
                     item {
                         val isAllSelected = uiState.selectedState == null
                         StateOptionRow(
-                            label = "All States (No state filter)",
+                            label = stringResource(R.string.schemes_all_states_option),
                             isSelected = isAllSelected,
                             onClick = {
                                 viewModel.onStateSelected(null)
@@ -157,7 +180,7 @@ fun SchemesScreen(
                     items(uiState.availableStates) { stateName ->
                         val isSelected = uiState.selectedState.equals(stateName, ignoreCase = true)
                         StateOptionRow(
-                            label = stateName,
+                            label = localizedStateLabel(stateName),
                             isSelected = isSelected,
                             onClick = {
                                 viewModel.onStateSelected(stateName)
@@ -171,6 +194,15 @@ fun SchemesScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            ComparisonTrayBar(
+                selectedIds = uiState.selectedCompareIds,
+                onRemoveId = { viewModel.removeCompareSelection(it) },
+                onClearAll = { viewModel.clearCompareSelection() },
+                onCompareClick = { navController.navigate(Routes.SCHEME_COMPARISON) }
+            )
+        },
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.background,
@@ -187,13 +219,13 @@ fun SchemesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Scheme Catalogue",
+                            text = stringResource(R.string.schemes_catalogue_title),
                             fontWeight = FontWeight.Bold,
                             fontSize = 21.sp,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Central & State schemes from JANSAARTHI database",
+                            text = stringResource(R.string.schemes_catalogue_subtitle),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -202,6 +234,30 @@ fun SchemesScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { navController.navigate(Routes.SAVED_SCHEMES) }
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.bookmarkedIds.isNotEmpty()) {
+                                        Badge(containerColor = MaterialTheme.colorScheme.secondary) {
+                                            Text(
+                                                text = uiState.bookmarkedIds.size.toString(),
+                                                fontSize = 9.sp,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.Bookmarks,
+                                    contentDescription = stringResource(R.string.saved_cd_open_saved),
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { showStateFilterSheet = true },
                             enabled = !uiState.isInitialLoading
@@ -215,7 +271,7 @@ fun SchemesScreen(
                             ) {
                                 Icon(
                                     Icons.Default.Tune,
-                                    contentDescription = "State Filter",
+                                    contentDescription = stringResource(R.string.schemes_cd_state_filter),
                                     tint = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -227,7 +283,7 @@ fun SchemesScreen(
                         ) {
                             Icon(
                                 Icons.Default.Refresh,
-                                contentDescription = "Refresh Schemes",
+                                contentDescription = stringResource(R.string.schemes_cd_refresh),
                                 tint = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -253,7 +309,7 @@ fun SchemesScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 placeholder = {
                     Text(
-                        "Search schemes by name, ministry, keyword...",
+                        stringResource(R.string.schemes_search_placeholder),
                         fontSize = 13.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         maxLines = 1,
@@ -263,7 +319,7 @@ fun SchemesScreen(
                 leadingIcon = {
                     Icon(
                         Icons.Default.Search,
-                        contentDescription = "Search",
+                        contentDescription = stringResource(R.string.schemes_cd_search),
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -273,7 +329,7 @@ fun SchemesScreen(
                         IconButton(onClick = { viewModel.clearSearch() }) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = stringResource(R.string.schemes_cd_clear_search),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -302,7 +358,11 @@ fun SchemesScreen(
                 SchemeFilterConstants.governmentLevels.forEach { level ->
                     val isSelected = uiState.selectedGovernmentLevel == level
                     FilterChipItem(
-                        label = if (level == SchemeFilterConstants.ALL_GOVERNMENT_LEVELS) "All Levels" else level,
+                        label = if (level == SchemeFilterConstants.ALL_GOVERNMENT_LEVELS) {
+                            stringResource(R.string.schemes_all_levels)
+                        } else {
+                            localizedShortGovernmentLevel(level)
+                        },
                         isSelected = isSelected,
                         onClick = { viewModel.onGovernmentLevelSelected(level) }
                     )
@@ -310,9 +370,9 @@ fun SchemesScreen(
 
                 // State Selector Pill
                 val stateLabel = if (uiState.selectedState != null) {
-                    "State: ${uiState.selectedState}"
+                    stringResource(R.string.schemes_state_selected, localizedStateLabel(uiState.selectedState!!))
                 } else {
-                    "State: All"
+                    stringResource(R.string.schemes_state_all)
                 }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -345,7 +405,7 @@ fun SchemesScreen(
                         Spacer(modifier = Modifier.width(2.dp))
                         Icon(
                             Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Choose state",
+                            contentDescription = stringResource(R.string.schemes_cd_choose_state),
                             tint = if (uiState.selectedState != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
@@ -364,7 +424,7 @@ fun SchemesScreen(
                 SchemeFilterConstants.categories.forEach { category ->
                     val isSelected = uiState.selectedCategory == category
                     FilterChipItem(
-                        label = category,
+                        label = localizedCategoryLabel(category),
                         isSelected = isSelected,
                         accentSelected = true,
                         onClick = { viewModel.onCategorySelected(category) }
@@ -383,9 +443,9 @@ fun SchemesScreen(
                 ) {
                     Text(
                         text = if (uiState.totalCount > 0) {
-                            "Showing ${uiState.schemes.size} of ${uiState.totalCount} schemes"
+                            stringResource(R.string.schemes_showing_count, uiState.schemes.size, uiState.totalCount)
                         } else {
-                            "0 schemes matched"
+                            stringResource(R.string.schemes_zero_matched)
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -394,7 +454,7 @@ fun SchemesScreen(
 
                     if (uiState.hasActiveFilters) {
                         Text(
-                            text = "Clear Filters",
+                            text = stringResource(R.string.schemes_clear_filters),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary,
@@ -410,7 +470,9 @@ fun SchemesScreen(
             // Main Content Box with Pull-To-Refresh
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
                     .nestedScroll(pullRefreshState.nestedScrollConnection)
             ) {
                 when {
@@ -429,7 +491,7 @@ fun SchemesScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "Loading verified catalogue...",
+                                    text = stringResource(R.string.schemes_loading),
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -439,7 +501,7 @@ fun SchemesScreen(
 
                     uiState.errorMessage != null && uiState.schemes.isEmpty() -> {
                         SchemeErrorState(
-                            message = uiState.errorMessage!!,
+                            message = localizedSchemeErrorMessage(uiState.errorMessage),
                             onRetry = { viewModel.retry() }
                         )
                     }
@@ -474,13 +536,17 @@ fun SchemesScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = uiState.errorMessage!!,
+                                                text = localizedSchemeErrorMessage(uiState.errorMessage),
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             TextButton(onClick = { viewModel.retry() }) {
-                                                Text("Retry", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                Text(
+                                                    stringResource(R.string.schemes_retry),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp
+                                                )
                                             }
                                         }
                                     }
@@ -492,12 +558,43 @@ fun SchemesScreen(
                                 key = { it.canonicalId.ifBlank { it.displayName } }
                             ) { scheme ->
                                 val id = scheme.canonicalId
-                                val isBookmarked = id in uiState.bookmarkedIds
+                                val idKey = id.trim().uppercase()
+                                val isBookmarked = idKey in uiState.bookmarkedIds
+                                val isBookmarkInFlight = idKey in uiState.bookmarkInFlightIds
+                                val isCompareSelected = idKey in uiState.selectedCompareIds
                                 SchemeCatalogueCard(
                                     scheme = scheme,
                                     isBookmarked = isBookmarked,
+                                    isBookmarkInFlight = isBookmarkInFlight,
+                                    isSelectedForCompare = isCompareSelected,
                                     isDark = isDark,
-                                    onBookmarkToggle = { viewModel.toggleBookmark(id) },
+                                    onBookmarkToggle = {
+                                        viewModel.toggleBookmark(id) { res ->
+                                            scope.launch {
+                                                val msg = res.fold(
+                                                    onSuccess = { nowSaved ->
+                                                        context.getString(
+                                                            if (nowSaved) R.string.saved_feedback_added
+                                                            else R.string.saved_feedback_removed
+                                                        )
+                                                    },
+                                                    onFailure = { err ->
+                                                        err.message ?: context.getString(R.string.saved_feedback_failed)
+                                                    }
+                                                )
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        }
+                                    },
+                                    onCompareToggle = {
+                                        if (viewModel.toggleCompare(id) == ComparisonToggleResult.MAX_LIMIT_REACHED) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.compare_max_limit_msg)
+                                                )
+                                            }
+                                        }
+                                    },
                                     onClick = {
                                         if (id.isNotBlank()) {
                                             navController.navigate(Routes.schemeDetailsRoute(id))
@@ -521,12 +618,14 @@ fun SchemesScreen(
                     }
                 }
 
-                PullToRefreshContainer(
-                    state = pullRefreshState,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.secondary
-                )
+                if (pullRefreshState.progress > 0f || pullRefreshState.isRefreshing) {
+                    PullToRefreshContainer(
+                        state = pullRefreshState,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
         }
     }
@@ -592,7 +691,7 @@ private fun StateOptionRow(
             if (isSelected) {
                 Icon(
                     Icons.Default.Check,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.schemes_cd_selected),
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -605,8 +704,11 @@ private fun StateOptionRow(
 fun SchemeCatalogueCard(
     scheme: SchemeRecord,
     isBookmarked: Boolean,
+    isBookmarkInFlight: Boolean = false,
+    isSelectedForCompare: Boolean = false,
     isDark: Boolean,
     onBookmarkToggle: () -> Unit,
+    onCompareToggle: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val neutralBadgeBg = if (isDark) Color(0xFF1E2D42) else Color(0xFFF1F5F9)
@@ -616,7 +718,10 @@ fun SchemeCatalogueCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = if (isSelectedForCompare) 1.5.dp else 1.dp,
+            color = if (isSelectedForCompare) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -649,12 +754,7 @@ fun SchemeCatalogueCard(
                         }
                     }
 
-                    val govLevelLabel = when (scheme.resolvedGovernmentLevel.lowercase()) {
-                        "central" -> "Central"
-                        "state" -> "State"
-                        "union territory" -> "UT"
-                        else -> "Jurisdiction Unknown"
-                    }
+                    val govLevelLabel = localizedShortGovernmentLevel(scheme.resolvedGovernmentLevel)
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
@@ -675,7 +775,7 @@ fun SchemeCatalogueCard(
                             color = neutralBadgeBg
                         ) {
                             Text(
-                                text = firstState,
+                                text = localizedStateLabel(firstState),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = neutralBadgeText,
@@ -689,14 +789,25 @@ fun SchemeCatalogueCard(
 
                 IconButton(
                     onClick = onBookmarkToggle,
-                    modifier = Modifier.size(28.dp)
+                    enabled = !isBookmarkInFlight && scheme.canonicalId.isNotBlank(),
+                    modifier = Modifier.size(30.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = if (isBookmarked) "Saved" else "Save scheme",
-                        tint = if (isBookmarked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    if (isBookmarkInFlight) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = stringResource(
+                                if (isBookmarked) R.string.schemes_cd_saved else R.string.schemes_cd_save_scheme
+                            ),
+                            tint = if (isBookmarked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
 
@@ -704,7 +815,7 @@ fun SchemeCatalogueCard(
 
             // Scheme Name
             Text(
-                text = scheme.displayName,
+                text = localizedSchemeDisplayName(scheme.displayName),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -731,7 +842,7 @@ fun SchemeCatalogueCard(
 
             // Category
             Text(
-                text = scheme.displayCategory,
+                text = localizedCategoryLabel(scheme.displayCategory),
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.secondary,
@@ -760,7 +871,7 @@ fun SchemeCatalogueCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Target: $targetPurpose",
+                            text = stringResource(R.string.schemes_target_prefix, targetPurpose),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -783,12 +894,7 @@ fun SchemeCatalogueCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    val lifecycleLabel = when (scheme.resolvedSchemeStatus.lowercase()) {
-                        "active" -> "Active"
-                        "discontinued" -> "Discontinued"
-                        "proposed" -> "Proposed"
-                        else -> "Status Unknown"
-                    }
+                    val lifecycleLabel = localizedSchemeStatusBadge(scheme.resolvedSchemeStatus)
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = neutralBadgeBg
@@ -813,7 +919,7 @@ fun SchemeCatalogueCard(
                         }
                     ) {
                         Text(
-                            text = if (isVerified) "Verified" else "Not Verified",
+                            text = stringResource(if (isVerified) R.string.scheme_verified else R.string.scheme_not_verified),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (isVerified) MaterialTheme.colorScheme.tertiary else neutralBadgeText,
@@ -823,21 +929,56 @@ fun SchemeCatalogueCard(
                 }
 
                 Row(
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Details",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "View Scheme Details",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = if (isSelectedForCompare) {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                        } else {
+                            Color.Transparent
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelectedForCompare) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable(enabled = scheme.canonicalId.isNotBlank()) { onCompareToggle() }
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isSelectedForCompare) R.string.compare_selected_action else R.string.compare_select_action
+                            ),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelectedForCompare) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.schemes_details_cta),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = stringResource(R.string.schemes_cd_view_details),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
@@ -856,7 +997,13 @@ private fun PaginationFooter(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Page ${uiState.currentPage} of ${uiState.totalPages} • ${uiState.schemes.size}/${uiState.totalCount} loaded",
+            text = stringResource(
+                R.string.schemes_page_summary,
+                uiState.currentPage,
+                uiState.totalPages,
+                uiState.schemes.size,
+                uiState.totalCount
+            ),
             fontSize = 11.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -871,7 +1018,7 @@ private fun PaginationFooter(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Loading next page...",
+                    text = stringResource(R.string.schemes_loading_more),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -884,7 +1031,7 @@ private fun PaginationFooter(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
             ) {
                 Text(
-                    text = "Failed to load more • Tap to retry",
+                    text = stringResource(R.string.schemes_load_more_error),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -898,7 +1045,7 @@ private fun PaginationFooter(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
             ) {
                 Text(
-                    text = "Load More Schemes ($remaining remaining)",
+                    text = stringResource(R.string.schemes_load_more_btn, remaining),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.secondary
@@ -937,7 +1084,7 @@ private fun SchemeErrorState(
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Could not load schemes",
+                text = stringResource(R.string.schemes_error_title),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -960,7 +1107,7 @@ private fun SchemeErrorState(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Retry", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.schemes_retry), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -995,18 +1142,18 @@ private fun SchemeEmptyState(
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = if (hasFilters) "No matching schemes found" else "No schemes available",
+                text = stringResource(
+                    if (hasFilters) R.string.schemes_empty_filtered_title else R.string.schemes_empty_all_title
+                ),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = if (hasFilters) {
-                    "Try clearing or adjusting your search query, category, level, or state filter."
-                } else {
-                    "No scheme records are currently present in the database."
-                },
+                text = stringResource(
+                    if (hasFilters) R.string.schemes_empty_filtered_desc else R.string.schemes_empty_all_desc
+                ),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -1018,7 +1165,9 @@ private fun SchemeEmptyState(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
             ) {
                 Text(
-                    text = if (hasFilters) "Clear Filters" else "Refresh",
+                    text = stringResource(
+                        if (hasFilters) R.string.schemes_clear_filters else R.string.schemes_refresh
+                    ),
                     color = MaterialTheme.colorScheme.secondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
