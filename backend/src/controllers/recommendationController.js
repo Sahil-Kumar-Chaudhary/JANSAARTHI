@@ -132,3 +132,4 @@ async function handleRecommendations(req, res) {
 
 exports.getRecommendations = handleRecommendations;
 exports.postRecommendations = handleRecommendations;
+exports.extractValidatedRequest = extractValidatedRequest;
