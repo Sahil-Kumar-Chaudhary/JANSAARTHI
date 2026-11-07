@@ -373,4 +373,104 @@
     <string name="compare_missing_url">Official scheme URL: Not available</string>
     <string name="compare_missing_status">Lifecycle status: Unknown</string>
     <string name="compare_source_provenance_fmt">%1$s (catalogue index reference)</string>
+
+    <!-- Guided Clarification Flow (Milestone 5) -->
+    <string name="clarify_screen_title">Requirement Clarification</string>
+    <string name="clarify_header_title">Let\'s understand your needs</string>
+    <string name="clarify_header_subtitle">Answer a few questions so we can find more relevant government schemes.</string>
+    <string name="clarify_step_fmt">Question %1$d</string>
+    <string name="clarify_why_asking">Why we\'re asking</string>
+    <string name="clarify_continue">Continue</string>
+    <string name="clarify_skip_optional">Skip this question</string>
+    <string name="clarify_previous_question">Previous Question</string>
+    <string name="clarify_find_schemes">Find My Schemes</string>
+    <string name="clarify_skip_rest_cta">Skip Remaining &amp; Find My Schemes</string>
+    <string name="clarify_starting">Analyzing your requirement…</string>
+    <string name="clarify_submitting">Updating your context…</string>
+    <string name="clarify_generating">Finding best-matching schemes…</string>
+    <string name="clarify_ready_title">Ready to Find Matching Schemes</string>
+    <string name="clarify_ready_subtitle">Review your answers below or go back to edit before viewing recommendations.</string>
+    <string name="clarify_review_answers">Your Clarification Answers</string>
+    <string name="clarify_no_answers_yet">Using your stated requirement and saved profile directly.</string>
+    <string name="clarify_skipped_label">Skipped</string>
+    <string name="clarify_error_title">Clarification Unavailable</string>
+    <string name="clarify_expired_title">Clarification Session Expired</string>
+    <string name="clarify_expired_msg">Your temporary clarification session expired due to inactivity. Start fresh below.</string>
+    <string name="clarify_start_fresh">Start Fresh Clarification</string>
+    <string name="clarify_err_select_or_text">Please choose an option, enter details, or skip this optional question.</string>
+    <string name="clarify_err_other_text">Please enter details for \"Other\" or skip this question.</string>
+    <string name="clarify_other_input_label">Please specify</string>
+
+    <!-- Clarification Questions & Options Localization -->
+    <string name="clarify_q_purpose_prompt">What is the main purpose of your financial assistance request?</string>
+    <string name="clarify_q_purpose_reason">Understanding whether you need startup funds, expansion support, working capital, equipment, education, or farm assistance helps match the closest scheme category.</string>
+    <string name="clarify_q_purpose_hint">Describe your specific goal (e.g., buy tailoring machine)</string>
+
+    <string name="clarify_q_occupation_prompt">Which best describes your current occupation or work role?</string>
+    <string name="clarify_q_occupation_reason">Several government schemes target specific occupations (such as farmers, students, artisans, or street vendors) rather than general shopkeepers.</string>
+    <string name="clarify_q_occupation_hint">Enter your occupation (e.g., dairy farmer, tailor)</string>
+
+    <string name="clarify_q_business_prompt">What type of business or shop activity do you run?</string>
+    <string name="clarify_q_business_reason">Distinguishing a permanent retail or kirana shop from a street-side vendor or manufacturing setup ensures we never assume the wrong scheme group.</string>
+    <string name="clarify_q_business_hint">Specify business type (e.g., kirana store, repair shop)</string>
+
+    <string name="clarify_q_state_prompt">Which state or union territory are you located in?</string>
+    <string name="clarify_q_state_reason">State location helps identify state-specific schemes without wrongly assuming every scheme applies across all states.</string>
+    <string name="clarify_q_state_hint">Type your state or UT name (e.g., Odisha, Punjab)</string>
+
+    <string name="clarify_q_area_prompt">Is your home or work location in an urban or rural area?</string>
+    <string name="clarify_q_area_reason">Some schemes focus specifically on rural agriculture/housing or urban livelihoods.</string>
+
+    <string name="clarify_q_education_prompt">What education level are you seeking assistance for?</string>
+    <string name="clarify_q_education_reason">Knowing whether support is for school, undergraduate, or postgraduate study helps surface closer scholarship schemes.</string>
+    <string name="clarify_q_education_hint">Specify level or course (e.g., ITI, Diploma, B.Tech)</string>
+
+    <string name="clarify_q_income_prompt">What is your approximate annual family income range? (Optional)</string>
+    <string name="clarify_q_income_reason">Optional income context notes missing details transparently; official thresholds remain unverified until scheme rules are confirmed.</string>
+
+    <string name="clarify_opt_purpose_starting">Starting a business</string>
+    <string name="clarify_opt_purpose_expansion">Business expansion</string>
+    <string name="clarify_opt_purpose_working_capital">Working capital</string>
+    <string name="clarify_opt_purpose_equipment">Equipment purchase</string>
+    <string name="clarify_opt_purpose_education">Education assistance</string>
+    <string name="clarify_opt_purpose_agriculture">Agriculture assistance</string>
+    <string name="clarify_opt_purpose_housing">Housing</string>
+    <string name="clarify_opt_purpose_healthcare">Healthcare</string>
+    <string name="clarify_opt_occ_farmer">Farmer</string>
+    <string name="clarify_opt_occ_student">Student</string>
+    <string name="clarify_opt_occ_street_vendor">Street vendor</string>
+    <string name="clarify_opt_occ_shopkeeper">Permanent shopkeeper</string>
+    <string name="clarify_opt_occ_artisan">Artisan</string>
+    <string name="clarify_opt_occ_self_employed">Self-employed</string>
+    <string name="clarify_opt_biz_retail">Retail shop</string>
+    <string name="clarify_opt_biz_kirana">Kirana store</string>
+    <string name="clarify_opt_biz_manufacturing">Manufacturing</string>
+    <string name="clarify_opt_biz_service">Service business</string>
+    <string name="clarify_opt_biz_street_side">Street-side business</string>
+    <string name="clarify_opt_area_urban">Urban / City</string>
+    <string name="clarify_opt_area_rural">Rural / Village</string>
+    <string name="clarify_opt_edu_school">School / Pre-Matric / 10th-12th</string>
+    <string name="clarify_opt_edu_ug">Undergraduate / Diploma</string>
+    <string name="clarify_opt_edu_pg">Postgraduate / Master\'s</string>
+    <string name="clarify_opt_inc_low">Below Rs. 1,00,000 / year</string>
+    <string name="clarify_opt_inc_mid_low">Rs. 1,00,000 – Rs. 3,00,000 / year</string>
+    <string name="clarify_opt_inc_mid">Rs. 3,00,000 – Rs. 8,00,000 / year</string>
+    <string name="clarify_opt_inc_above">Above Rs. 8,00,000 / year</string>
+    <string name="clarify_opt_state_other">Enter another state</string>
+    <string name="clarify_opt_other">Other</string>
+    <string name="clarify_opt_not_sure">Not sure</string>
+    <string name="clarify_opt_state_not_sure">Not sure / Prefer not to say</string>
+
+    <!-- Recommendations Clarification Summary & Explicit Profile Save -->
+    <string name="rec_clarify_summary_title">Clarification Answers Applied</string>
+    <string name="rec_clarify_summary_note">These answers refined your current recommendations without modifying your saved profile.</string>
+    <string name="rec_clarify_edit_answers">Edit Answers</string>
+    <string name="rec_save_profile_offer_title">Would you like to save these details to your profile?</string>
+    <string name="rec_save_profile_offer_desc">Only the selected non-blank answers below will be added or updated in your saved profile:</string>
+    <string name="rec_save_profile_confirm">Save to Profile</string>
+    <string name="rec_save_profile_dismiss">Keep Temporary Only</string>
+    <string name="rec_save_profile_saving">Saving profile…</string>
+    <string name="rec_save_profile_success">Details saved to your profile successfully.</string>
+    <string name="rec_save_profile_current_fmt">Current: %1$s</string>
+    <string name="rec_save_profile_new_fmt">New: %1$s</string>
 </resources>

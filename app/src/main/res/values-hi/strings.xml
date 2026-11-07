@@ -374,4 +374,104 @@
     <string name="compare_missing_url">आधिकारिक योजना लिंक: उपलब्ध नहीं</string>
     <string name="compare_missing_status">योजना स्थिति: अज्ञात</string>
     <string name="compare_source_provenance_fmt">%1$s (सूची संदर्भ मात्र)</string>
+
+    <!-- निर्देशित आवश्यकता स्पष्टीकरण प्रवाह (Milestone 5) -->
+    <string name="clarify_screen_title">आवश्यकता स्पष्टीकरण</string>
+    <string name="clarify_header_title">आइए आपकी आवश्यकता समझें</string>
+    <string name="clarify_header_subtitle">कुछ सरल प्रश्नों के उत्तर दें ताकि हम आपके लिए अधिक उपयुक्त सरकारी योजनाएं खोज सकें।</string>
+    <string name="clarify_step_fmt">प्रश्न %1$d</string>
+    <string name="clarify_why_asking">यह क्यों पूछा जा रहा है</string>
+    <string name="clarify_continue">आगे बढ़ें</string>
+    <string name="clarify_skip_optional">यह प्रश्न छोड़ें</string>
+    <string name="clarify_previous_question">पिछला प्रश्न</string>
+    <string name="clarify_find_schemes">मेरी योजनाएं खोजें</string>
+    <string name="clarify_skip_rest_cta">बाकी छोड़ें और योजनाएं देखें</string>
+    <string name="clarify_starting">आपकी आवश्यकता का विश्लेषण किया जा रहा है…</string>
+    <string name="clarify_submitting">आपकी जानकारी अपडेट हो रही है…</string>
+    <string name="clarify_generating">उपयुक्त सरकारी योजनाएं खोजी जा रही हैं…</string>
+    <string name="clarify_ready_title">योजनाएं खोजने के लिए तैयार</string>
+    <string name="clarify_ready_subtitle">सुझाव देखने से पहले नीचे अपने उत्तर जांचें या बदलने के लिए वापस जाएं।</string>
+    <string name="clarify_review_answers">आपके स्पष्टीकरण उत्तर</string>
+    <string name="clarify_no_answers_yet">आपकी लिखी आवश्यकता और सहेजे गए प्रोफ़ाइल का सीधे उपयोग किया जा रहा है।</string>
+    <string name="clarify_skipped_label">छोड़ा गया</string>
+    <string name="clarify_error_title">स्पष्टीकरण उपलब्ध नहीं</string>
+    <string name="clarify_expired_title">सत्र समाप्त हो गया</string>
+    <string name="clarify_expired_msg">आपका अस्थायी स्पष्टीकरण सत्र समय समाप्त होने के कारण बंद हो गया। नीचे नया सत्र शुरू करें।</string>
+    <string name="clarify_start_fresh">नया स्पष्टीकरण शुरू करें</string>
+    <string name="clarify_err_select_or_text">कृपया एक विकल्प चुनें, विवरण दर्ज करें, या यह वैकल्पिक प्रश्न छोड़ें।</string>
+    <string name="clarify_err_other_text">कृपया \"अन्य\" के लिए विवरण दर्ज करें या प्रश्न छोड़ें।</string>
+    <string name="clarify_other_input_label">कृपया स्पष्ट करें</string>
+
+    <!-- प्रश्न एवं विकल्प हिंदी अनुवाद -->
+    <string name="clarify_q_purpose_prompt">आपकी वित्तीय सहायता आवश्यकता का मुख्य उद्देश्य क्या है?</string>
+    <string name="clarify_q_purpose_reason">यह जानना कि आपको नया व्यवसाय, व्यापार विस्तार, कार्यशील पूंजी, उपकरण, शिक्षा या कृषि सहायता चाहिए, सही श्रेणी चुनने में मदद करता है।</string>
+    <string name="clarify_q_purpose_hint">अपना उद्देश्य लिखें (जैसे: सिलाई मशीन खरीदना)</string>
+
+    <string name="clarify_q_occupation_prompt">आपका वर्तमान व्यवसाय या कार्य भूमिका क्या है?</string>
+    <string name="clarify_q_occupation_reason">कई योजनाएं स्थायी दुकानदारों के बजाय विशेष वर्ग (जैसे किसान, छात्र, कारीगर या स्ट्रीट वेंडर) के लिए होती हैं।</string>
+    <string name="clarify_q_occupation_hint">अपना व्यवसाय दर्ज करें (जैसे: डेयरी किसान, दर्जी)</string>
+
+    <string name="clarify_q_business_prompt">आप किस प्रकार का व्यापार या दुकान चलाते हैं?</string>
+    <string name="clarify_q_business_reason">स्थायी किराना/खुदरा दुकान और स्ट्रीट-साइड विक्रेता या विनिर्माण इकाई में अंतर रखने से गलत योजना वर्ग नहीं माना जाता।</string>
+    <string name="clarify_q_business_hint">व्यापार का प्रकार लिखें (जैसे: किराना स्टोर, मरम्मत दुकान)</string>
+
+    <string name="clarify_q_state_prompt">आप किस राज्य या केंद्र शासित प्रदेश में स्थित हैं?</string>
+    <string name="clarify_q_state_reason">राज्य की जानकारी राज्य-विशेष योजनाओं को पहचानने में मदद करती है, बिना सभी राज्यों में लागू मानने की भूल किए।</string>
+    <string name="clarify_q_state_hint">अपना राज्य लिखें (जैसे: ओडिशा, पंजाब)</string>
+
+    <string name="clarify_q_area_prompt">क्या आपका निवास या कार्य क्षेत्र शहरी है या ग्रामीण?</string>
+    <string name="clarify_q_area_reason">कुछ योजनाएं विशेष रूप से ग्रामीण कृषि/आवास या शहरी आजीविका पर केंद्रित होती हैं।</string>
+
+    <string name="clarify_q_education_prompt">आप किस शिक्षा स्तर के लिए सहायता चाहते हैं?</string>
+    <string name="clarify_q_education_reason">स्कूल, स्नातक या स्नातकोत्तर स्तर की जानकारी से अधिक सटीक छात्रवृत्ति योजनाएं मिलती हैं।</string>
+    <string name="clarify_q_education_hint">शिक्षा स्तर या पाठ्यक्रम लिखें (जैसे: ITI, डिप्लोमा, B.Tech)</string>
+
+    <string name="clarify_q_income_prompt">आपकी अनुमानित वार्षिक पारिवारिक आय श्रेणी क्या है? (वैकल्पिक)</string>
+    <string name="clarify_q_income_reason">वैकल्पिक आय विवरण कमी को पारदर्शी रूप से दिखाता है; आधिकारिक आय शर्तें नियम सत्यापित होने पर ही लागू होती हैं।</string>
+
+    <string name="clarify_opt_purpose_starting">नया व्यवसाय शुरू करना</string>
+    <string name="clarify_opt_purpose_expansion">व्यवसाय विस्तार</string>
+    <string name="clarify_opt_purpose_working_capital">कार्यशील पूंजी (Working capital)</string>
+    <string name="clarify_opt_purpose_equipment">उपकरण खरीद</string>
+    <string name="clarify_opt_purpose_education">शिक्षा सहायता</string>
+    <string name="clarify_opt_purpose_agriculture">कृषि सहायता</string>
+    <string name="clarify_opt_purpose_housing">आवास</string>
+    <string name="clarify_opt_purpose_healthcare">स्वास्थ्य सेवा</string>
+    <string name="clarify_opt_occ_farmer">किसान</string>
+    <string name="clarify_opt_occ_student">छात्र</string>
+    <string name="clarify_opt_occ_street_vendor">स्ट्रीट वेंडर (ठेला/फेरी विक्रेता)</string>
+    <string name="clarify_opt_occ_shopkeeper">स्थायी दुकानदार</string>
+    <string name="clarify_opt_occ_artisan">कारीगर / शिल्पकार</string>
+    <string name="clarify_opt_occ_self_employed">स्व-रोज़गार</string>
+    <string name="clarify_opt_biz_retail">खुदरा दुकान</string>
+    <string name="clarify_opt_biz_kirana">किराना स्टोर</string>
+    <string name="clarify_opt_biz_manufacturing">विनिर्माण</string>
+    <string name="clarify_opt_biz_service">सेवा व्यवसाय</string>
+    <string name="clarify_opt_biz_street_side">स्ट्रीट-साइड व्यवसाय</string>
+    <string name="clarify_opt_area_urban">शहरी क्षेत्र</string>
+    <string name="clarify_opt_area_rural">ग्रामीण क्षेत्र</string>
+    <string name="clarify_opt_edu_school">स्कूल / प्री-मैट्रिक / 10वीं-12वीं</string>
+    <string name="clarify_opt_edu_ug">स्नातक / डिप्लोमा</string>
+    <string name="clarify_opt_edu_pg">स्नातकोत्तर / मास्टर्स</string>
+    <string name="clarify_opt_inc_low">₹1,00,000 प्रति वर्ष से कम</string>
+    <string name="clarify_opt_inc_mid_low">₹1,00,000 – ₹3,00,000 प्रति वर्ष</string>
+    <string name="clarify_opt_inc_mid">₹3,00,000 – ₹8,00,000 प्रति वर्ष</string>
+    <string name="clarify_opt_inc_above">₹8,00,000 प्रति वर्ष से अधिक</string>
+    <string name="clarify_opt_state_other">अन्य राज्य लिखें</string>
+    <string name="clarify_opt_other">अन्य</string>
+    <string name="clarify_opt_not_sure">निश्चित नहीं</string>
+    <string name="clarify_opt_state_not_sure">निश्चित नहीं / साझा नहीं करना चाहते</string>
+
+    <!-- सुझाव स्क्रीन स्पष्टीकरण सारांश एवं प्रोफ़ाइल सहेजना -->
+    <string name="rec_clarify_summary_title">स्पष्टीकरण उत्तर लागू किए गए</string>
+    <string name="rec_clarify_summary_note">इन उत्तरों से आपके सहेजे गए प्रोफ़ाइल में बदलाव किए बिना वर्तमान सुझाव बेहतर हुए हैं।</string>
+    <string name="rec_clarify_edit_answers">उत्तर बदलें</string>
+    <string name="rec_save_profile_offer_title">क्या आप ये विवरण अपने प्रोफ़ाइल में सहेजना चाहते हैं?</string>
+    <string name="rec_save_profile_offer_desc">केवल नीचे दिए गए स्पष्ट, गैर-रिक्त विवरण ही आपके सहेजे गए प्रोफ़ाइल में जोड़े या अपडेट किए जाएंगे:</string>
+    <string name="rec_save_profile_confirm">प्रोफ़ाइल में सहेजें</string>
+    <string name="rec_save_profile_dismiss">केवल अस्थायी रखें</string>
+    <string name="rec_save_profile_saving">प्रोफ़ाइल सहेजा जा रहा है…</string>
+    <string name="rec_save_profile_success">विवरण आपके प्रोफ़ाइल में सफलतापूर्वक सहेजे गए।</string>
+    <string name="rec_save_profile_current_fmt">वर्तमान: %1$s</string>
+    <string name="rec_save_profile_new_fmt">नया: %1$s</string>
 </resources>

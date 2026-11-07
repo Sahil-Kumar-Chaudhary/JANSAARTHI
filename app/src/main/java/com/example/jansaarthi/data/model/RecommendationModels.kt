@@ -130,6 +130,9 @@ data class RecommendationResponse(
     @SerializedName("recommendations")
     val recommendations: List<RecommendationItem>? = null,
 
+    @SerializedName("clarificationSession")
+    val clarificationSession: CompletedClarificationMeta? = null,
+
     // Optional error payload fields
     @SerializedName("code")
     val code: String? = null,
