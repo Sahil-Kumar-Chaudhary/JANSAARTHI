@@ -392,6 +392,8 @@ fun ProfileScreen(navController: NavController) {
                     scope.launch {
                         App.instance.savedSchemeRepository.clearLocalState()
                         App.instance.comparisonRepository.clearAll()
+                        App.instance.recommendationRepository.clearClarificationSession()
+                        App.instance.recommendationRepository.clearPendingRequest()
                         App.instance.authRepository.logout()
                         navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
                     }

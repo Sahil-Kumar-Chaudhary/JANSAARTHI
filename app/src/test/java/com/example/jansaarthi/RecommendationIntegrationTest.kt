@@ -1,5 +1,8 @@
 package com.example.jansaarthi
 
+import com.example.jansaarthi.data.model.ClarificationSessionResponse
+import com.example.jansaarthi.data.model.ClarifyAnswerRequest
+import com.example.jansaarthi.data.model.ClarifyCompleteRequest
 import com.example.jansaarthi.data.model.RecommendationRequest
 import com.example.jansaarthi.data.model.RecommendationResponse
 import com.example.jansaarthi.data.network.RecommendationApi
@@ -373,6 +376,18 @@ class RecommendationIntegrationTest {
             ): Response<RecommendationResponse> = Response.error(
                 code, json.toResponseBody("application/json".toMediaTypeOrNull())
             )
+            override suspend fun startClarification(
+                token: String, request: RecommendationRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun submitClarificationAnswer(
+                token: String, request: ClarifyAnswerRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun completeClarification(
+                token: String, request: ClarifyCompleteRequest
+            ): Response<RecommendationResponse> = throw UnsupportedOperationException()
+            override suspend fun getClarificationSession(
+                token: String, sessionId: String
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
         }
 
         // Missing JWT token
@@ -431,6 +446,18 @@ class RecommendationIntegrationTest {
             override suspend fun postRecommendations(
                 token: String, request: RecommendationRequest
             ): Response<RecommendationResponse> = throw IOException("Connection refused")
+            override suspend fun startClarification(
+                token: String, request: RecommendationRequest
+            ): Response<ClarificationSessionResponse> = throw IOException("Connection refused")
+            override suspend fun submitClarificationAnswer(
+                token: String, request: ClarifyAnswerRequest
+            ): Response<ClarificationSessionResponse> = throw IOException("Connection refused")
+            override suspend fun completeClarification(
+                token: String, request: ClarifyCompleteRequest
+            ): Response<RecommendationResponse> = throw IOException("Connection refused")
+            override suspend fun getClarificationSession(
+                token: String, sessionId: String
+            ): Response<ClarificationSessionResponse> = throw IOException("Connection refused")
         }
         val repoIo = RecommendationRepository(api = ioApi, tokenProvider = { "valid" }, ioDispatcher = testDispatcher)
         assertTrue(repoIo.getRecommendations().exceptionOrNull() is IOException)
@@ -446,6 +473,18 @@ class RecommendationIntegrationTest {
             override suspend fun postRecommendations(
                 token: String, request: RecommendationRequest
             ): Response<RecommendationResponse> = throw UnsupportedOperationException()
+            override suspend fun startClarification(
+                token: String, request: RecommendationRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun submitClarificationAnswer(
+                token: String, request: ClarifyAnswerRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun completeClarification(
+                token: String, request: ClarifyCompleteRequest
+            ): Response<RecommendationResponse> = throw UnsupportedOperationException()
+            override suspend fun getClarificationSession(
+                token: String, sessionId: String
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
         }
         val cancelRepo = RecommendationRepository(api = blockingApi, tokenProvider = { "valid" }, ioDispatcher = testDispatcher)
         var cancelledProperly = false
@@ -493,6 +532,18 @@ class RecommendationIntegrationTest {
             ): Response<RecommendationResponse> = Response.success(
                 gson.fromJson(sampleBackendJson(), RecommendationResponse::class.java)
             )
+            override suspend fun startClarification(
+                token: String, request: RecommendationRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun submitClarificationAnswer(
+                token: String, request: ClarifyAnswerRequest
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
+            override suspend fun completeClarification(
+                token: String, request: ClarifyCompleteRequest
+            ): Response<RecommendationResponse> = throw UnsupportedOperationException()
+            override suspend fun getClarificationSession(
+                token: String, sessionId: String
+            ): Response<ClarificationSessionResponse> = throw UnsupportedOperationException()
         }
 
         val repo = RecommendationRepository(api = stagedApi, tokenProvider = { "valid-jwt" }, ioDispatcher = testDispatcher)

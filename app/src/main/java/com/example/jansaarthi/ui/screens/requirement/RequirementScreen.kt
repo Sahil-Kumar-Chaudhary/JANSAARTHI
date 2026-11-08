@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 fun RequirementScreen(
     onBack: () -> Unit,
     onContinue: () -> Unit,
+    onUseSavedProfile: () -> Unit = onContinue,
     onAskAiClick: (() -> Unit)? = null
 ) {
     val currentUser by App.instance.authRepository.currentUser.collectAsState()
@@ -361,14 +362,14 @@ fun RequirementScreen(
                                 district = cleanDistrict ?: user.district
                             )
                             App.instance.authRepository.updateProfile(updatedUser)
-                            App.instance.recommendationRepository.setPendingRequest(
+                            App.instance.recommendationRepository.setPendingClarificationSeed(
                                 RecommendationRequest(requirement = reqText, limit = 25)
                             )
                             isSaving = false
                             onContinue()
                         }
                     } else {
-                        App.instance.recommendationRepository.setPendingRequest(transientRequest)
+                        App.instance.recommendationRepository.setPendingClarificationSeed(transientRequest)
                         onContinue()
                     }
                 },
@@ -400,10 +401,11 @@ fun RequirementScreen(
 
             OutlinedButton(
                 onClick = {
+                    App.instance.recommendationRepository.clearClarificationSession()
                     App.instance.recommendationRepository.setPendingRequest(
                         RecommendationRequest(limit = 25)
                     )
-                    onContinue()
+                    onUseSavedProfile()
                 },
                 modifier = Modifier
                     .fillMaxWidth()

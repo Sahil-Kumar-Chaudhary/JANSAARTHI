@@ -29,6 +29,7 @@ import com.example.jansaarthi.ui.screens.recommendations.RecommendationsScreen
 import com.example.jansaarthi.ui.screens.requirement.RequirementScreen
 import com.example.jansaarthi.ui.screens.saved.SavedSchemesScreen
 import com.example.jansaarthi.ui.screens.comparison.SchemeComparisonScreen
+import com.example.jansaarthi.ui.screens.clarification.ClarificationScreen
 
 object Routes {
     const val SPLASH = "splash"
@@ -60,6 +61,7 @@ object Routes {
     
     // Feature Routes
     const val REQUIREMENT = "requirement"
+    const val CLARIFY = "clarify"
     const val RAG_QUERY = "rag_query"
     const val SCHEME_DETAILS = "scheme_details"
     const val SCHEME_DETAILS_ARG = "schemeId"
@@ -215,8 +217,32 @@ fun AppNavGraph(
                 AuthGuard(navController) {
                     RequirementScreen(
                         onBack = { navController.popBackStack() },
-                        onContinue = { navController.navigate(Routes.RECOMMENDATIONS) },
+                        onContinue = { navController.navigate(Routes.CLARIFY) },
+                        onUseSavedProfile = { navController.navigate(Routes.RECOMMENDATIONS) },
                         onAskAiClick = { navController.navigate(Routes.RAG_QUERY) }
+                    )
+                }
+            }
+
+            composable(Routes.CLARIFY) {
+                AuthGuard(navController) {
+                    ClarificationScreen(
+                        onBackExit = { navController.popBackStack() },
+                        onNavigateToRecommendations = {
+                            navController.navigate(Routes.RECOMMENDATIONS) {
+                                popUpTo(Routes.CLARIFY) { inclusive = true }
+                            }
+                        },
+                        onRequireLogin = {
+                            App.instance.savedSchemeRepository.clearLocalState()
+                            App.instance.comparisonRepository.clearAll()
+                            App.instance.recommendationRepository.clearClarificationSession()
+                            App.instance.recommendationRepository.clearPendingRequest()
+                            App.instance.authRepository.logout()
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
                     )
                 }
             }
@@ -281,9 +307,17 @@ fun AppNavGraph(
                         onOpenComparison = {
                             navController.navigate(Routes.SCHEME_COMPARISON)
                         },
+                        onEditClarificationAnswers = { sid ->
+                            App.instance.recommendationRepository.setEditClarificationSessionId(sid)
+                            navController.navigate(Routes.CLARIFY) {
+                                popUpTo(Routes.RECOMMENDATIONS) { inclusive = true }
+                            }
+                        },
                         onRequireLogin = {
                             App.instance.savedSchemeRepository.clearLocalState()
                             App.instance.comparisonRepository.clearAll()
+                            App.instance.recommendationRepository.clearClarificationSession()
+                            App.instance.recommendationRepository.clearPendingRequest()
                             App.instance.authRepository.logout()
                             navController.navigate(Routes.LOGIN) {
                                 popUpTo(0) { inclusive = true }
@@ -314,6 +348,8 @@ fun AppNavGraph(
                         onRequireLogin = {
                             App.instance.savedSchemeRepository.clearLocalState()
                             App.instance.comparisonRepository.clearAll()
+                            App.instance.recommendationRepository.clearClarificationSession()
+                            App.instance.recommendationRepository.clearPendingRequest()
                             App.instance.authRepository.logout()
                             navController.navigate(Routes.LOGIN) {
                                 popUpTo(0) { inclusive = true }

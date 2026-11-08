@@ -1,5 +1,8 @@
 package com.example.jansaarthi
 
+import com.example.jansaarthi.data.model.ClarificationSessionResponse
+import com.example.jansaarthi.data.model.ClarifyAnswerRequest
+import com.example.jansaarthi.data.model.ClarifyCompleteRequest
 import com.example.jansaarthi.data.model.DeleteSavedSchemeData
 import com.example.jansaarthi.data.model.DeleteSavedSchemeResponse
 import com.example.jansaarthi.data.model.RecommendationRequest
@@ -293,6 +296,26 @@ class Milestone4SavedAndCompareTest {
             token: String,
             request: RecommendationRequest
         ): Response<RecommendationResponse> = Response.success(RecommendationResponse(status = "success"))
+
+        override suspend fun startClarification(
+            token: String,
+            request: RecommendationRequest
+        ): Response<ClarificationSessionResponse> = Response.success(ClarificationSessionResponse(status = "success"))
+
+        override suspend fun submitClarificationAnswer(
+            token: String,
+            request: ClarifyAnswerRequest
+        ): Response<ClarificationSessionResponse> = Response.success(ClarificationSessionResponse(status = "success"))
+
+        override suspend fun completeClarification(
+            token: String,
+            request: ClarifyCompleteRequest
+        ): Response<RecommendationResponse> = Response.success(RecommendationResponse(status = "success"))
+
+        override suspend fun getClarificationSession(
+            token: String,
+            sessionId: String
+        ): Response<ClarificationSessionResponse> = Response.success(ClarificationSessionResponse(status = "success"))
     }
 
     @Test

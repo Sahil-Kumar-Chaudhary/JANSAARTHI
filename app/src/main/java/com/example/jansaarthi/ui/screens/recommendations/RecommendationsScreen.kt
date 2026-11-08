@@ -30,11 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.jansaarthi.R
+import com.example.jansaarthi.data.model.CompletedClarificationMeta
+import com.example.jansaarthi.data.model.ProfileSaveCandidate
 import com.example.jansaarthi.data.model.RecommendationItem
 import com.example.jansaarthi.data.model.RecommendationProfileSummary
 import com.example.jansaarthi.data.model.RecommendationResponse
 import com.example.jansaarthi.data.repository.ComparisonToggleResult
 import com.example.jansaarthi.ui.components.ComparisonTrayBar
+import com.example.jansaarthi.ui.screens.clarification.localizedAnswerFieldLabel
+import com.example.jansaarthi.ui.screens.clarification.localizedClarificationAnswerValue
 import com.example.jansaarthi.ui.screens.schemes.localizedCategoryLabel
 import com.example.jansaarthi.ui.screens.schemes.localizedEligibilityStatus
 import com.example.jansaarthi.ui.screens.schemes.localizedFullGovernmentLevel
@@ -54,6 +58,7 @@ fun RecommendationsScreen(
     onViewSchemeDetails: (String) -> Unit,
     onRequireLogin: () -> Unit,
     onOpenComparison: () -> Unit = {},
+    onEditClarificationAnswers: (String) -> Unit = {},
     viewModel: RecommendationsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -160,11 +165,16 @@ fun RecommendationsScreen(
                         val payload = uiState.response!!
                         RecommendationsContentList(
                             response = payload,
+                            uiState = uiState,
                             isDark = isDark,
                             bookmarkedIds = uiState.bookmarkedIds,
                             bookmarkInFlightIds = uiState.bookmarkInFlightIds,
                             selectedCompareIds = uiState.selectedCompareIds,
                             onEditRequirement = onEditRequirement,
+                            onEditClarificationAnswers = onEditClarificationAnswers,
+                            onToggleSaveField = { viewModel.toggleSaveCandidateField(it) },
+                            onConfirmSaveProfile = { viewModel.confirmSaveClarifiedDetailsToProfile() },
+                            onDismissSaveProfile = { viewModel.dismissProfileSaveOffer() },
                             onUseSavedProfile = { viewModel.loadSavedProfileRecommendations() },
                             onNavigateToProfile = onNavigateToProfile,
                             onViewSchemeDetails = onViewSchemeDetails,
@@ -298,11 +308,16 @@ private fun RecommendationsFeedbackView(
 @Composable
 private fun RecommendationsContentList(
     response: RecommendationResponse,
+    uiState: RecommendationsUiState,
     isDark: Boolean,
     bookmarkedIds: Set<String>,
     bookmarkInFlightIds: Set<String>,
     selectedCompareIds: List<String>,
     onEditRequirement: () -> Unit,
+    onEditClarificationAnswers: (String) -> Unit,
+    onToggleSaveField: (String) -> Unit,
+    onConfirmSaveProfile: () -> Unit,
+    onDismissSaveProfile: () -> Unit,
     onUseSavedProfile: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onViewSchemeDetails: (String) -> Unit,
@@ -321,6 +336,37 @@ private fun RecommendationsContentList(
                 onEditRequirement = onEditRequirement,
                 onUseSavedProfile = onUseSavedProfile
             )
+        }
+
+        response.clarificationSession?.let { clarifyMeta ->
+            val sid = clarifyMeta.sessionId.orEmpty()
+            if (clarifyMeta.safeAnswers.isNotEmpty() || sid.isNotBlank()) {
+                item {
+                    ClarificationSummaryCard(
+                        meta = clarifyMeta,
+                        isDark = isDark,
+                        onEditAnswers = {
+                            if (sid.isNotBlank()) onEditClarificationAnswers(sid) else onEditRequirement()
+                        }
+                    )
+                }
+            }
+
+            if (clarifyMeta.safeSaveCandidates.isNotEmpty() && !uiState.profileSaveDismissed) {
+                item {
+                    ProfileSaveOfferCard(
+                        candidates = clarifyMeta.safeSaveCandidates,
+                        selectedFields = uiState.selectedSaveFields,
+                        isSaving = uiState.isSavingToProfile,
+                        savedSuccess = uiState.profileSavedSuccess,
+                        saveError = uiState.profileSaveError,
+                        isDark = isDark,
+                        onToggleField = onToggleSaveField,
+                        onConfirmSave = onConfirmSaveProfile,
+                        onDismiss = onDismissSaveProfile
+                    )
+                }
+            }
         }
 
         response.profileSummary?.let { profileSummary ->
@@ -454,6 +500,267 @@ private fun RecommendationHeaderCard(
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClarificationSummaryCard(
+    meta: CompletedClarificationMeta,
+    isDark: Boolean,
+    onEditAnswers: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDark) Color(0xFF1A2332) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Default.QuestionAnswer,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.rec_clarify_summary_title),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                TextButton(
+                    onClick = onEditAnswers,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.rec_clarify_edit_answers),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.rec_clarify_summary_note),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 15.sp
+            )
+
+            if (meta.safeAnswers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    meta.safeAnswers.forEach { ans ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = "${localizedAnswerFieldLabel(ans.safeField)}: ${localizedClarificationAnswerValue(ans)}",
+                                fontSize = 11.5.sp,
+                                color = if (ans.skipped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (ans.skipped) FontWeight.Normal else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSaveOfferCard(
+    candidates: List<ProfileSaveCandidate>,
+    selectedFields: Set<String>,
+    isSaving: Boolean,
+    savedSuccess: Boolean,
+    saveError: String?,
+    isDark: Boolean,
+    onToggleField: (String) -> Unit,
+    onConfirmSave: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (savedSuccess) {
+                if (isDark) Color(0xFF122C1D) else Color(0xFFEBF7EF)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (savedSuccess) Color(0xFF2E7D32).copy(alpha = 0.5f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            if (savedSuccess) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = if (isDark) Color(0xFF66BB6A) else Color(0xFF2E7D32),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.rec_save_profile_success),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.PersonAddAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.rec_save_profile_offer_title),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.rec_save_profile_offer_desc),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                candidates.forEach { cand ->
+                    val checked = cand.safeField in selectedFields
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isSaving) { onToggleField(cand.safeField) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { if (!isSaving) onToggleField(cand.safeField) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = localizedAnswerFieldLabel(cand.safeField),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!cand.currentSavedValue.isNullOrBlank()) {
+                                        Text(
+                                            text = stringResource(R.string.rec_save_profile_current_fmt, cand.currentSavedValue),
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.rec_save_profile_new_fmt, cand.safeDisplayValue),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!saveError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = saveError,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onConfirmSave,
+                        enabled = !isSaving && selectedFields.isNotEmpty(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.rec_save_profile_saving), fontSize = 12.sp)
+                        } else {
+                            Text(stringResource(R.string.rec_save_profile_confirm), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !isSaving
+                    ) {
+                        Text(
+                            text = stringResource(R.string.rec_save_profile_dismiss),
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
